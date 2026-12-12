@@ -58,3 +58,26 @@ To add Gemini-generated content, update `index.html` and any assets it uses.
 Update `sw.js`'s `ASSETS_TO_CACHE` list and cache name when changing the files
 that should be available offline. Do not cache private event or contact data
 without implementing appropriate storage and synchronization.
+
+## Disclaimer & Limitation of Liability
+
+**1. Assumption of Risk (Motorized & Off-Road Riding)**
+RideOrganizer is a voluntary coordination and convenience utility intended for motorcycle and off-road group rides. Operating a motorcycle or off-road vehicle carries inherent risks of serious injury, death, and property damage. Participation in any ride organized or coordinated using this software is strictly at your own risk. Neither the software author(s), contributors, nor any ride organizer assumes responsibility for rider safety, riding conditions, terrain hazards, weather, or the actions of other participants.
+
+**2. No Guarantee of Communications or Emergency Rescue**
+This application is a local software helper that formats links and contact rosters for third-party hardware and services (including Garmin inReach, cellular satellite messaging, GMRS radios, and Cardo intercom systems). **RideOrganizer does not transmit satellite, cellular, or radio signals itself.** Off-grid messaging, dynamic SMS relay numbers, and SOS features depend entirely on third-party networks, hardware battery life, clear sky visibility, and proper user configuration. Never rely on this application as a primary life-safety or emergency dispatch tool.
+
+**3. Navigation, GPX Tracks & Third-Party Links**
+GPS tracks, GPX downloads, waypoints, and coordinate links shared through this application are provided for general reference only. Trails, roads, land-use permissions, and hazards change frequently. Always verify routes against official land-management maps, obey posted signage and local laws (including FCC licensing rules for GMRS radio operation), and never interact with your phone or GPS screen while in motion.
+
+**4. Privacy & Local Data Storage**
+RideOrganizer runs locally in your web browser and stores rider names, phone numbers, and ride details solely on your device (`localStorage`) or inside QR codes/links you explicitly share. You are responsible for obtaining consent before sharing another rider's contact details and for safeguarding any exported ride codes.
+
+**5. "As-Is" Open-Source Software**
+This software is provided **"AS IS"**, without warranty of any kind, express or implied, including but not limited to warranties of merchantability, fitness for a particular purpose, or non-infringement. In no event shall the authors or copyright holders be liable for any claim, damages, lost messages, missed alerts, or other liability arising from the use of this software.
+
+
+
+Download this app: [https://jroal.github.io/RideOrganizer/](https://jroal.github.io/RideOrganizer/) 
+<img width="1155" height="1155" alt="RideOrganizerQR" src="https://github.com/user-attachments/assets/54cc98ae-92ce-4ec9-87da-3546e6f9660d" />
+
