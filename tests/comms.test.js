@@ -29,8 +29,9 @@ function app() {
   };
   const context = vm.createContext({
     document, localStorage,
-    window: { addEventListener: (type, handler) => { handlers[type] = handler; } },
-    navigator: {}, setTimeout: () => 1, clearTimeout() {}, console
+    window: { addEventListener: (type, handler) => { handlers[type] = handler; }, location: {} },
+    history: { replaceState() {} },
+    navigator: {}, setTimeout: () => 1, clearTimeout() {}, console, URL, TextDecoder, atob
   });
   vm.runInContext(script, context);
   vm.runInContext(`
@@ -159,4 +160,62 @@ test('profile checkbox draft survives updates from another tab', () => {
   a.handlers.storage({ storageArea: a.localStorage, key: 'ride_org_v1_profile' });
   assert.equal(a.run("document.getElementById('my-gmrs').checked"), true);
   assert.equal(a.run("document.getElementById('my-intercom').value"), 'Sena');
+});
+
+test('saving rejects unsafe links before changing the ride', () => {
+  for (const field of ['edit-gpx', 'edit-cardo', 'edit-event']) {
+    const a = app();
+    a.run(`document.getElementById('edit-title').value = 'Changed';
+      document.getElementById(${JSON.stringify(field)}).value = 'javascript:alert(document.domain)';
+      saveRideConfig()`);
+    assert.equal(a.run('rides[0].title'), 'Ride');
+    assert.equal(a.localStorage.getItem('ride_org_v1_rides'), undefined);
+  }
+  const a = app();
+  a.run(`document.getElementById('edit-gpx').value = ' https://drive.google.com/file/d/abc/view ';
+    document.getElementById('edit-cardo').value = 'https://example.com/cardo';
+    document.getElementById('edit-event').value = 'https://example.com/event';
+    saveRideConfig()`);
+  assert.equal(a.run('rides[0].gpxUrl'), 'https://drive.google.com/file/d/abc/view');
+  assert.equal(a.run('rides[0].cardoUrl'), 'https://example.com/cardo');
+});
+
+test('imports reject invalid links without creating or changing rides', () => {
+  for (const field of ['gx', 'cd', 'ev']) {
+    for (const url of ['javascript:alert(document.domain)', 'http://example.com', '//example.com', 'not a url', 'https://trusted.example@evil.example/', 123]) {
+      const a = app();
+      const code = 'R1:' + JSON.stringify({ t: 'ride', id: 'a', ti: 'Changed', [field]: url });
+      assert.equal(a.run(`processImportedPayload(${JSON.stringify(code)})`), false);
+      assert.equal(a.run('rides[0].title'), 'Ride');
+      assert.equal(a.localStorage.getItem('ride_org_v1_rides'), undefined);
+    }
+  }
+  const a = app();
+  const code = 'R1:' + JSON.stringify({ t: 'ride', id: 'new', gx: 'javascript:alert(1)' });
+  assert.equal(a.run(`processImportedPayload(${JSON.stringify(code)})`), false);
+  assert.equal(a.run('rides.length'), 1);
+});
+
+test('one-tap ride links reject the same unsafe URLs as pasted codes', () => {
+  const a = app();
+  const code = 'R1:' + JSON.stringify({ t: 'ride', id: 'a', ti: 'Changed', cd: 'javascript:alert(document.domain)' });
+  const encoded = Buffer.from(code).toString('base64url');
+  a.run(`window.location = { hash: '#ride=${encoded}', pathname: '/', search: '' }; importRideFromHash()`);
+  assert.equal(a.run('rides[0].title'), 'Ride');
+  assert.equal(a.localStorage.getItem('ride_org_v1_rides'), undefined);
+});
+
+test('stored unsafe links are disabled and only real Drive links are converted', () => {
+  const a = app();
+  a.run(`setRideLink(document.getElementById('hub-cardo-btn'), document.getElementById('destination'), 'javascript:alert(document.domain)')`);
+  assert.equal(a.elements.get('hub-cardo-btn').href, '#');
+  assert.equal(a.elements.get('hub-cardo-btn').style.pointerEvents, 'none');
+  assert.match(a.elements.get('destination').textContent, /Invalid link/);
+  a.run(`setRideLink(document.getElementById('hub-cardo-btn'), document.getElementById('destination'), 'https://example.com/cardo')`);
+  assert.equal(a.elements.get('hub-cardo-btn').href, 'https://example.com/cardo');
+  assert.equal(a.elements.get('hub-cardo-btn').style.pointerEvents, 'auto');
+  assert.equal(a.elements.get('destination').textContent, 'Destination: example.com');
+  assert.equal(a.run("convertDriveToDirectGpx('javascript:alert(1)')"), '');
+  assert.equal(a.run("convertDriveToDirectGpx('https://drive.google.com/file/d/abc/view')"), 'https://drive.google.com/uc?export=download&id=abc');
+  assert.equal(a.run("convertDriveToDirectGpx('https://evil.example/file/d/abc/view')"), 'https://evil.example/file/d/abc/view');
 });

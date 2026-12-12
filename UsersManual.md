@@ -37,6 +37,8 @@ Open the RideOrganizer link (`https://jroal.github.io/RideOrganizer/`) while you
 
 Your Ride Organizer will share the ride details before the trip using either a **One-Tap Ride Link** or a **Share Code** (`R1:...`).
 
+Ride links must use HTTPS and cannot contain embedded credentials. HTTPS does not guarantee a link is safe: check the destination displayed below each button and trust the organizer before opening a link or downloading a file. Links can redirect to other sites. Older rides with unsafe links must be edited before those links can be used.
+
 * **Using a One-Tap Ride Link:** Tap the link your organizer posted (open it in Chrome or Safari). The app will automatically load the ride's route, radio channels, and roster.
 * **Using a Share Code (`R1:...`):**
   1. Copy the text code your organizer posted in the group chat.

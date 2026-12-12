@@ -469,12 +469,20 @@
       </div>
 
       <div class="grid-2">
-        <a id="hub-gpx-btn" href="#" target="_blank" rel="noopener" class="btn btn-primary btn-block">📥 Download GPX</a>
-        <a id="hub-cardo-btn" href="#" target="_blank" rel="noopener" class="btn btn-blue btn-block">🎧 Join Cardo DMC</a>
+        <div>
+          <a id="hub-gpx-btn" href="#" target="_blank" rel="noopener" class="btn btn-primary btn-block">📥 Download GPX</a>
+          <p id="hub-gpx-destination" class="hint" style="overflow-wrap:anywhere;"></p>
+        </div>
+        <div>
+          <a id="hub-cardo-btn" href="#" target="_blank" rel="noopener" class="btn btn-blue btn-block">🎧 Join Cardo DMC</a>
+          <p id="hub-cardo-destination" class="hint" style="overflow-wrap:anywhere;"></p>
+        </div>
       </div>
       <div style="margin-top: 10px;">
         <a id="hub-event-btn" href="#" target="_blank" rel="noopener" class="btn btn-block">📅 Open Event Page</a>
+        <p id="hub-event-destination" class="hint" style="overflow-wrap:anywhere;"></p>
       </div>
+      <p class="hint">Verify destinations before opening; links may redirect to other sites.</p>
       <p id="hub-notes" class="hint" style="margin-top:10px; white-space: pre-wrap;"></p>
     </div>
 
@@ -686,7 +694,7 @@
       <div class="field">
         <label>Google Drive GPX Share Link</label>
         <input type="url" id="edit-gpx" placeholder="https://drive.google.com/file/d/..." />
-        <p class="hint">Automatically converts Google Drive share URLs into direct .gpx download links.</p>
+        <p class="hint">Links must use HTTPS. Google Drive share URLs are converted into direct download links.</p>
       </div>
       <div class="field">
         <label>Cardo DMC Group Invite URL</label>
@@ -914,15 +922,39 @@
     return cleaned;
   }
 
+  function isValidRideUrl(value) {
+    if (value == null || value === '') return true;
+    if (typeof value !== 'string') return false;
+    if (!value.trim()) return true;
+    try {
+      const url = new URL(value.trim());
+      return url.protocol === 'https:' && !url.username && !url.password;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function setRideLink(button, destination, value) {
+    const url = typeof value === 'string' && isValidRideUrl(value) ? value.trim() : '';
+    button.href = url || '#';
+    button.style.opacity = url ? '1' : '0.45';
+    button.style.pointerEvents = url ? 'auto' : 'none';
+    destination.textContent = url ? `Destination: ${new URL(url).host}` :
+      value ? 'Invalid link: edit ride details to fix' : '';
+  }
+
   function convertDriveToDirectGpx(url) {
     if (!url) return '';
     const trimmed = url.trim();
-    const fileMatch = trimmed.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+    if (!isValidRideUrl(trimmed)) return '';
+    const parsed = new URL(trimmed);
+    if (parsed.hostname !== 'drive.google.com') return trimmed;
+    const fileMatch = parsed.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
     if (fileMatch && fileMatch[1]) {
       return `https://drive.google.com/uc?export=download&id=${fileMatch[1]}`;
     }
-    const idParamMatch = trimmed.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-    if (trimmed.includes('drive.google.com') && idParamMatch && idParamMatch[1]) {
+    const idParamMatch = parsed.search.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+    if (idParamMatch && idParamMatch[1]) {
       return `https://drive.google.com/uc?export=download&id=${idParamMatch[1]}`;
     }
     return trimmed;
@@ -1223,38 +1255,11 @@
     document.getElementById('hub-sena-ch').textContent = ride.senaCh || 'Not set';
     document.getElementById('hub-notes').textContent = ride.notes || '';
 
-    const gpxBtn = document.getElementById('hub-gpx-btn');
-    if (ride.gpxUrl) {
-      gpxBtn.href = convertDriveToDirectGpx(ride.gpxUrl);
-      gpxBtn.style.opacity = '1';
-      gpxBtn.style.pointerEvents = 'auto';
-    } else {
-      gpxBtn.href = '#';
-      gpxBtn.style.opacity = '0.45';
-      gpxBtn.style.pointerEvents = 'none';
-    }
-
-    const cardoBtn = document.getElementById('hub-cardo-btn');
-    if (ride.cardoUrl) {
-      cardoBtn.href = ride.cardoUrl;
-      cardoBtn.style.opacity = '1';
-      cardoBtn.style.pointerEvents = 'auto';
-    } else {
-      cardoBtn.href = '#';
-      cardoBtn.style.opacity = '0.45';
-      cardoBtn.style.pointerEvents = 'none';
-    }
-
-    const eventBtn = document.getElementById('hub-event-btn');
-    if (ride.eventUrl) {
-      eventBtn.href = ride.eventUrl;
-      eventBtn.style.opacity = '1';
-      eventBtn.style.pointerEvents = 'auto';
-    } else {
-      eventBtn.href = '#';
-      eventBtn.style.opacity = '0.45';
-      eventBtn.style.pointerEvents = 'none';
-    }
+    const gpxUrl = typeof ride.gpxUrl === 'string' && isValidRideUrl(ride.gpxUrl)
+      ? convertDriveToDirectGpx(ride.gpxUrl) : ride.gpxUrl;
+    setRideLink(document.getElementById('hub-gpx-btn'), document.getElementById('hub-gpx-destination'), gpxUrl);
+    setRideLink(document.getElementById('hub-cardo-btn'), document.getElementById('hub-cardo-destination'), ride.cardoUrl);
+    setRideLink(document.getElementById('hub-event-btn'), document.getElementById('hub-event-destination'), ride.eventUrl);
 
     // 2. Organizer Form
     document.getElementById('edit-title').value = ride.title || '';
@@ -1294,6 +1299,11 @@
 
   function saveRideConfig() {
     const ride = getActiveRide();
+    const linkInputs = ['edit-gpx', 'edit-cardo', 'edit-event'].map(id => document.getElementById(id).value);
+    if (!linkInputs.every(isValidRideUrl)) {
+      showToast('Ride links must be valid HTTPS URLs without credentials');
+      return;
+    }
     const startDate = document.getElementById('edit-start-date').value;
     const startTime = document.getElementById('edit-start-time').value;
     const startChanged = startDate !== (ride.startDate || '') || startTime !== (ride.startTime || '');
@@ -1325,9 +1335,7 @@
     ride.gmrsCh = gmrsChannel.value ? gmrsChannel.selectedOptions[0].textContent.trim() : '';
     ride.gmrsTone = document.getElementById('edit-gmrs-tone').value.trim();
     ride.senaCh = document.getElementById('edit-sena-ch').value.trim();
-    ride.gpxUrl = document.getElementById('edit-gpx').value.trim();
-    ride.cardoUrl = document.getElementById('edit-cardo').value.trim();
-    ride.eventUrl = document.getElementById('edit-event').value.trim();
+    [ride.gpxUrl, ride.cardoUrl, ride.eventUrl] = linkInputs.map(value => value.trim());
     ride.notes = document.getElementById('edit-notes').value.trim();
 
     archiveDueRides();
@@ -1601,6 +1609,10 @@
         showToast(`Added rider: ${data.n}`);
         return true;
       } else if (data.t === 'ride') {
+        if (![data.gx, data.cd, data.ev].every(isValidRideUrl)) {
+          showToast('Cannot import: ride links must be valid HTTPS URLs without credentials');
+          return false;
+        }
         let ride = data.id
           ? rides.find(r => r.id === data.id)
           : rides.find(r => r.title === (data.ti || 'Imported Ride') && (r.date || '') === (data.dt || ''));
@@ -1624,9 +1636,9 @@
           gmrsCh: data.gc || '',
           gmrsTone: data.gt || '',
           senaCh: data.sc || '',
-          gpxUrl: data.gx || '',
-          cardoUrl: data.cd || '',
-          eventUrl: data.ev || '',
+          gpxUrl: (data.gx || '').trim(),
+          cardoUrl: (data.cd || '').trim(),
+          eventUrl: (data.ev || '').trim(),
           notes: data.nt || ''
         });
 
