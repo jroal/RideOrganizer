@@ -595,6 +595,7 @@
 
       <div class="actions-row" style="justify-content:center; margin-top:10px;">
         <button class="btn btn-sm" onclick="copySharePayload()">📋 Copy Share Code Text</button>
+        <button class="btn btn-sm" onclick="copyRideLink()">🔗 Copy One-Tap Ride Link</button>
       </div>
     </div>
 
@@ -960,6 +961,21 @@
     renderRideSelector();
     renderAll();
     scheduleAutomaticArchives();
+    importRideFromHash();
+  }
+
+  function importRideFromHash() {
+    const prefix = '#ride=';
+    if (!window.location.hash.startsWith(prefix)) return;
+    const encoded = window.location.hash.slice(prefix.length);
+    try {
+      const raw = decodeShareUrlPayload(encoded);
+      if (raw) processImportedPayload(raw);
+      else showToast('Invalid ride link');
+    } catch (e) {
+      showToast('Invalid ride link');
+    }
+    history.replaceState(null, '', window.location.pathname + window.location.search);
   }
 
   function saveRides() {
@@ -1525,6 +1541,27 @@
     } catch (e) {
       container.innerHTML = '<p style="color:#000;font-size:0.8rem;">Payload too large for single QR — use Copy Share Code Text below.</p>';
     }
+  }
+
+  function encodeShareUrlPayload(rawR1String) {
+    const bytes = new TextEncoder().encode(rawR1String);
+    let bin = '';
+    bytes.forEach(b => { bin += String.fromCharCode(b); });
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function decodeShareUrlPayload(encodedStr) {
+    let b64 = (encodedStr || '').replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
+    const bin = atob(b64);
+    const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+    return new TextDecoder().decode(bytes);
+  }
+
+  function copyRideLink() {
+    const encoded = encodeShareUrlPayload(buildSharePayload('ride'));
+    const url = `${window.location.origin}${window.location.pathname}#ride=${encoded}`;
+    navigator.clipboard.writeText(url).then(() => showToast('One-tap ride link copied!'));
   }
 
   function copySharePayload() {
