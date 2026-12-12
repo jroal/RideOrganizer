@@ -25,7 +25,8 @@ function app() {
   };
   const localStorage = {
     setItem: (key, value) => storage.set(key, value),
-    getItem: key => storage.get(key)
+    getItem: key => storage.has(key) ? storage.get(key) : null,
+    removeItem: key => storage.delete(key)
   };
   const context = vm.createContext({
     document, localStorage,
@@ -169,7 +170,7 @@ test('saving rejects unsafe links before changing the ride', () => {
       document.getElementById(${JSON.stringify(field)}).value = 'javascript:alert(document.domain)';
       saveRideConfig()`);
     assert.equal(a.run('rides[0].title'), 'Ride');
-    assert.equal(a.localStorage.getItem('ride_org_v1_rides'), undefined);
+    assert.equal(a.localStorage.getItem('ride_org_v1_rides'), null);
   }
   const a = app();
   a.run(`document.getElementById('edit-gpx').value = ' https://drive.google.com/file/d/abc/view ';
@@ -187,7 +188,7 @@ test('imports reject invalid links without creating or changing rides', () => {
       const code = 'R1:' + JSON.stringify({ t: 'ride', id: 'a', ti: 'Changed', [field]: url });
       assert.equal(a.run(`processImportedPayload(${JSON.stringify(code)})`), false);
       assert.equal(a.run('rides[0].title'), 'Ride');
-      assert.equal(a.localStorage.getItem('ride_org_v1_rides'), undefined);
+      assert.equal(a.localStorage.getItem('ride_org_v1_rides'), null);
     }
   }
   const a = app();
@@ -202,7 +203,7 @@ test('one-tap ride links reject the same unsafe URLs as pasted codes', () => {
   const encoded = Buffer.from(code).toString('base64url');
   a.run(`window.location = { hash: '#ride=${encoded}', pathname: '/', search: '' }; importRideFromHash()`);
   assert.equal(a.run('rides[0].title'), 'Ride');
-  assert.equal(a.localStorage.getItem('ride_org_v1_rides'), undefined);
+  assert.equal(a.localStorage.getItem('ride_org_v1_rides'), null);
 });
 
 test('stored unsafe links are disabled and only real Drive links are converted', () => {
@@ -218,4 +219,110 @@ test('stored unsafe links are disabled and only real Drive links are converted',
   assert.equal(a.run("convertDriveToDirectGpx('javascript:alert(1)')"), '');
   assert.equal(a.run("convertDriveToDirectGpx('https://drive.google.com/file/d/abc/view')"), 'https://drive.google.com/uc?export=download&id=abc');
   assert.equal(a.run("convertDriveToDirectGpx('https://evil.example/file/d/abc/view')"), 'https://evil.example/file/d/abc/view');
+});
+
+test('malformed ride and rider fields never change existing stored rides', () => {
+  const cases = [
+    null, [], { t: 'ride', mt: 7 }, { t: 'ride', mt: '25:00' },
+    { t: 'ride', mt: '9:30' }, { t: 'ride', gx: 2 },
+    { t: 'ride', sl: '\ud800' }, { t: 'ride', nt: 'x'.repeat(10001) },
+    { t: 'ride', rs: {} }, { t: 'ride', rs: [null] },
+    { t: 'ride', rs: [{ n: 7, p: '7025550100' }] },
+    { t: 'ride', rs: [{ n: 'Rider', p: 7 }] },
+    { t: 'rider', n: 7, p: '7025550100' },
+    { t: 'rider', n: 'Rider', p: { number: '7025550100' } },
+    { t: 'rider', n: 'Rider', p: '7025550100', g: [] }
+  ];
+  for (const data of cases) {
+    const a = app();
+    a.run('saveRides()');
+    const before = a.localStorage.getItem('ride_org_v1_rides');
+    const code = 'R1:' + JSON.stringify(data);
+    assert.equal(a.run(`processImportedPayload(${JSON.stringify(code)})`), false, code.slice(0, 100));
+    assert.equal(a.run('rides[0].title'), 'Ride');
+    assert.equal(a.run('rides[0].roster.length'), 0);
+    assert.equal(a.localStorage.getItem('ride_org_v1_rides'), before);
+  }
+});
+
+test('every imported field is type checked and the roster and code have size limits', () => {
+  const rideFields = ['id', 'ti', 'dt', 'sd', 'st', 'sa', 'mt', 'sl', 'gc', 'gt', 'sc', 'gx', 'cd', 'ev', 'nt'];
+  const riderFields = ['n', 'p', 'd', 'g'];
+  const a = app();
+  for (const field of rideFields) {
+    const code = 'R1:' + JSON.stringify({ t: 'ride', [field]: 7 });
+    assert.equal(a.run(`processImportedPayload(${JSON.stringify(code)})`), false, field);
+  }
+  for (const field of riderFields) {
+    const code = 'R1:' + JSON.stringify({ t: 'rider', n: 'Name', p: '7025550100', [field]: 7 });
+    assert.equal(a.run(`processImportedPayload(${JSON.stringify(code)})`), false, field);
+    const rosterCode = 'R1:' + JSON.stringify({ t: 'ride', rs: [{ n: 'Name', p: '7025550100', [field]: 7 }] });
+    assert.equal(a.run(`processImportedPayload(${JSON.stringify(rosterCode)})`), false, `roster ${field}`);
+  }
+  const largeRoster = 'R1:' + JSON.stringify({ t: 'ride', rs: Array(251).fill({ n: 'Rider', p: '7025550100' }) });
+  assert.equal(a.run(`processImportedPayload(${JSON.stringify(largeRoster)})`), false);
+  assert.equal(a.run(`processImportedPayload(${JSON.stringify('R1:' + ' '.repeat(200001))})`), false);
+});
+
+test('imports render the candidate before saving and roll back on a rendering error', () => {
+  const a = app();
+  a.run(`saveRides(); console = { ...console, error() {} };
+    renderAll = () => { if (getActiveRide().title === 'Bad render') throw new Error('render failure'); }`);
+  const before = a.localStorage.getItem('ride_org_v1_rides');
+  const code = 'R1:' + JSON.stringify({ t: 'ride', id: 'new', ti: 'Bad render' });
+  assert.equal(a.run(`processImportedPayload(${JSON.stringify(code)})`), false);
+  assert.equal(a.run('rides.length'), 1);
+  assert.equal(a.run('activeRideId'), 'a');
+  assert.equal(a.localStorage.getItem('ride_org_v1_rides'), before);
+  assert.equal(a.localStorage.getItem('ride_org_v1_active_ride_id'), null);
+
+  a.run(`renderAll = () => {
+    if (JSON.parse(localStorage.getItem(STORAGE_RIDES_KEY))[0].title !== 'Ride') throw new Error('saved before render');
+  }`);
+  const goodCode = 'R1:' + JSON.stringify({ t: 'ride', id: 'new', ti: 'Good', mt: '09:30' });
+  assert.equal(a.run(`processImportedPayload(${JSON.stringify(goodCode)})`), true);
+  assert.equal(JSON.parse(a.localStorage.getItem('ride_org_v1_rides'))[0].meetingTime, '09:30');
+});
+
+test('rider imports and failed storage writes leave the previous ride intact', () => {
+  const a = app();
+  a.run(`saveRides(); console = { ...console, error() {} };
+    renderAll = () => { if (getActiveRide().roster.length) throw new Error('render failure'); }`);
+  const before = a.localStorage.getItem('ride_org_v1_rides');
+  const code = 'R1:' + JSON.stringify({ t: 'rider', n: 'Rider', p: '7025550100' });
+  assert.equal(a.run(`processImportedPayload(${JSON.stringify(code)})`), false);
+  assert.equal(a.run('rides[0].roster.length'), 0);
+  assert.equal(a.localStorage.getItem('ride_org_v1_rides'), before);
+  a.run(`renderAll = () => {};
+    localStorage.setItem = () => { throw new Error('storage full'); }`);
+  assert.equal(a.run(`processImportedPayload(${JSON.stringify(code)})`), false);
+  assert.equal(a.run('rides[0].roster.length'), 0);
+  assert.equal(a.localStorage.getItem('ride_org_v1_rides'), before);
+});
+
+test('reset requires confirmation and only removes this app data and incoming hash', () => {
+  const a = app();
+  for (const key of ['ride_org_v1_rides', 'ride_org_v1_profile', 'ride_org_v1_active_ride_id', 'other-app']) {
+    a.localStorage.setItem(key, 'saved');
+  }
+  a.run(`let reloads = 0, replacement = '';
+    window.location = { pathname: '/app/', search: '?x=1', reload: () => { reloads++; } };
+    history.replaceState = (state, title, url) => { replacement = url; };
+    confirm = () => false; resetAppData()`);
+  assert.equal(a.localStorage.getItem('ride_org_v1_rides'), 'saved');
+  assert.equal(a.run('reloads'), 0);
+  a.run('confirm = () => true; resetAppData()');
+  for (const key of ['ride_org_v1_rides', 'ride_org_v1_profile', 'ride_org_v1_active_ride_id']) {
+    assert.equal(a.localStorage.getItem(key), null);
+  }
+  assert.equal(a.localStorage.getItem('other-app'), 'saved');
+  assert.equal(a.run('replacement'), '/app/?x=1');
+  assert.equal(a.run('reloads'), 1);
+});
+
+test('another open tab reloads when app data is reset', () => {
+  const a = app();
+  a.run(`let reloads = 0; window.location.reload = () => { reloads++; }`);
+  a.handlers.storage({ storageArea: a.localStorage, key: 'ride_org_v1_rides', newValue: null });
+  assert.equal(a.run('reloads'), 1);
 });

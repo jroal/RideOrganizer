@@ -132,5 +132,7 @@ Once you leave cell coverage, **RideOrganizer** works completely offline:
   No. **Offline Mode** is normal when you leave cell service. Your ride details, radio channels, QR scanner, roster, and coordinate pin dropper all continue working offline.
 * **"I updated my ride or scanned a new QR code, and it looks outdated."**
   While you have internet, open the app URL in Chrome/Safari, refresh the page once, and close/reopen the app so it downloads the latest version.
+* **"The app won't open because of saved data."**
+  Close other RideOrganizer tabs, then tap **Reset app data** at the top and confirm. This permanently deletes saved rides, rosters, relay numbers, and your profile on this device. It works offline and does not clear the app cache.
 * **"Can I delete old rides after the trip?"**
   Yes. Select the old ride from the dropdown menu at the top of the screen, tap the **Organizer** tab at the bottom, and tap **Delete This Ride**. Your personal profile stays saved.

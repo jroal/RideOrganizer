@@ -42,6 +42,12 @@ The app also checks for a newer page when opened online and falls back to its
 cached page when offline. Automatic cross-device synchronization would require
 a shared online service.
 
+If saved data prevents the app from opening, **Reset app data** is available in
+the header, including offline. After confirmation it deletes this app's local
+rides, rosters, relay numbers and profile, then reloads; it does not clear
+other apps' storage or the offline app cache. Close other app tabs before
+resetting to avoid restoring old data.
+
 ## Disclaimer & Limitation of Liability
 
 **1. Assumption of Risk (Motorized & Off-Road Riding)**

@@ -52,6 +52,7 @@
 
     .header-top {
       display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
       gap: 8px;
@@ -421,9 +422,10 @@
 <header>
   <div class="header-top">
     <div class="brand">🏍️ TrailRide Comms</div>
-    <div style="display:flex; align-items:center; gap:8px;">
+    <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
       <span id="net-status" class="status-pill">Online</span>
       <button id="refresh-app" class="btn btn-sm" onclick="clearCacheAndReload()">Clear cache &amp; reload</button>
+      <button id="reset-app" class="btn btn-sm" onclick="resetAppData()">Reset app data</button>
     </div>
   </div>
   <div class="ride-bar">
@@ -836,6 +838,20 @@
     }
   }
 
+  function resetAppData() {
+    if (!confirm('Delete all saved rides, rosters, relay numbers and your profile on this device? This cannot be undone.')) return;
+    try {
+      localStorage.removeItem(STORAGE_PROFILE_KEY);
+      localStorage.removeItem(STORAGE_ACTIVE_ID_KEY);
+      localStorage.removeItem(STORAGE_RIDES_KEY);
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+      window.location.reload();
+    } catch (err) {
+      console.error('Could not reset app data:', err);
+      showToast('Could not reset app data. Check browser storage and try again.');
+    }
+  }
+
   document.querySelectorAll('#tab-setup input, #tab-setup select, #tab-setup textarea, #tab-roster [id^="my-"]').forEach((field) => {
     field.addEventListener('input', () => dirtyFields.add(field.id));
     field.addEventListener('change', () => dirtyFields.add(field.id));
@@ -850,6 +866,10 @@
   window.addEventListener('storage', (event) => {
     if (event.storageArea !== localStorage || ![STORAGE_RIDES_KEY, STORAGE_PROFILE_KEY].includes(event.key)) return;
     try {
+      if (event.key === STORAGE_RIDES_KEY && event.newValue === null && localStorage.getItem(STORAGE_RIDES_KEY) === null) {
+        window.location.reload();
+        return;
+      }
       if (event.key === STORAGE_PROFILE_KEY) {
         const updatedProfile = JSON.parse(localStorage.getItem(STORAGE_PROFILE_KEY));
         if (!updatedProfile) return;
@@ -1006,7 +1026,7 @@
     if (!window.location.hash.startsWith(prefix)) return;
     const encoded = window.location.hash.slice(prefix.length);
     try {
-      const raw = decodeShareUrlPayload(encoded);
+      const raw = encoded.length <= 280000 ? decodeShareUrlPayload(encoded) : '';
       if (raw) processImportedPayload(raw);
       else showToast('Invalid ride link');
     } catch (e) {
@@ -1582,16 +1602,73 @@
     navigator.clipboard.writeText(payload).then(() => showToast('Share code copied to clipboard!'));
   }
 
+  function validImportedString(value, maxLength) {
+    if (typeof value !== 'string' || value.length > maxLength) return false;
+    try {
+      encodeURIComponent(value);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function validateImportedPayload(data) {
+    if (!data || typeof data !== 'object' || Array.isArray(data) || !['ride', 'rider'].includes(data.t)) {
+      return 'Invalid code type';
+    }
+    const riderFields = { n: 200, p: 64, d: 64, g: 256 };
+    const rideFields = {
+      id: 256, ti: 200, dt: 500, sd: 10, st: 5, sa: 40, mt: 5,
+      sl: 1000, gc: 200, gt: 200, sc: 200, gx: 2048, cd: 2048, ev: 2048, nt: 10000
+    };
+    function validFields(value, fields) {
+      return Object.entries(fields).every(([key, limit]) =>
+        value[key] === undefined || validImportedString(value[key], limit));
+    }
+    function validRider(rider, requireName) {
+      return rider && typeof rider === 'object' && !Array.isArray(rider) &&
+        validFields(rider, riderFields) &&
+        (!requireName || (typeof rider.n === 'string' && rider.n.trim())) &&
+        typeof rider.p === 'string' && normalizePhone(rider.p);
+    }
+    if (data.t === 'rider') return validRider(data, true) ? '' : 'Invalid rider details';
+    if (!validFields(data, rideFields)) return 'Invalid ride details';
+    if (data.rs !== undefined && (!Array.isArray(data.rs) || data.rs.length > 250 ||
+        !data.rs.every(rider => validRider(rider, false)))) return 'Invalid ride roster';
+    const validTime = value => !value || /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+    if (!validTime(data.mt) || !validTime(data.st) ||
+        (data.sd && !/^\d{4}-\d{2}-\d{2}$/.test(data.sd)) ||
+        (data.sa && !Number.isFinite(Date.parse(data.sa)))) return 'Invalid ride date or time';
+    if (![data.gx, data.cd, data.ev].every(isValidRideUrl)) {
+      return 'Ride links must be valid HTTPS URLs without credentials';
+    }
+    return '';
+  }
+
   function processImportedPayload(raw) {
-    const trimmed = (raw || '').trim();
-    if (!trimmed.startsWith('R1:')) {
+    if (typeof raw !== 'string' || raw.length > 200000 || !raw.trim().startsWith('R1:')) {
       showToast('Invalid code format');
       return false;
     }
+    let data;
     try {
-      const data = JSON.parse(trimmed.slice(3));
+      data = JSON.parse(raw.trim().slice(3));
+    } catch (err) {
+      showToast('Failed to parse code');
+      return false;
+    }
+    const validationError = validateImportedPayload(data);
+    if (validationError) {
+      showToast(validationError);
+      return false;
+    }
+
+    const previousRides = rides;
+    const previousActiveRideId = activeRideId;
+    let message;
+    try {
+      rides = JSON.parse(JSON.stringify(rides));
       if (data.t === 'rider') {
-        if (!data.n || !data.p) return false;
         const ride = getActiveRide();
         const phone = normalizePhone(data.p);
         const idx = ride.roster.findIndex(r => normalizePhone(r.phone) === phone);
@@ -1604,15 +1681,9 @@
         };
         if (idx >= 0) ride.roster[idx] = entry;
         else ride.roster.push(entry);
-        saveRides();
-        renderAll();
-        showToast(`Added rider: ${data.n}`);
-        return true;
-      } else if (data.t === 'ride') {
-        if (![data.gx, data.cd, data.ev].every(isValidRideUrl)) {
-          showToast('Cannot import: ride links must be valid HTTPS URLs without credentials');
-          return false;
-        }
+        if (ride.roster.length > 250) throw new Error('Ride roster exceeds 250 riders');
+        message = `Added rider: ${data.n}`;
+      } else {
         let ride = data.id
           ? rides.find(r => r.id === data.id)
           : rides.find(r => r.title === (data.ti || 'Imported Ride') && (r.date || '') === (data.dt || ''));
@@ -1652,7 +1723,7 @@
               if (r.g !== undefined) existing.gear = r.g;
             } else {
               ride.roster.push({
-                name: r.n,
+                name: r.n || '',
                 phone,
                 device: r.d || 'inreach',
                 gear: r.g || '',
@@ -1670,21 +1741,39 @@
             relayPhone: ''
           });
         }
-
+        if (ride.roster.length > 250) throw new Error('Ride roster exceeds 250 riders');
         activeRideId = ride.id;
-        localStorage.setItem(STORAGE_ACTIVE_ID_KEY, activeRideId);
-        archiveDueRides();
-        saveRides();
-        scheduleAutomaticArchives();
+        message = `Loaded ride: ${ride.title} (${ride.roster.length} riders)`;
+      }
+      archiveDueRides();
+      renderRideSelector();
+      renderAll();
+      saveRides();
+    } catch (err) {
+      console.error('Could not import code:', err);
+      rides = previousRides;
+      activeRideId = previousActiveRideId;
+      try {
         renderRideSelector();
         renderAll();
-        showToast(`Loaded ride: ${ride.title} (${ride.roster.length} riders)`);
+      } catch (renderError) {
+        console.error('Could not restore the previous view:', renderError);
+      }
+      showToast('Could not import code. No ride changes were saved.');
+      return false;
+    }
+    scheduleAutomaticArchives();
+    if (data.t === 'ride') {
+      try {
+        localStorage.setItem(STORAGE_ACTIVE_ID_KEY, activeRideId);
+      } catch (err) {
+        console.error('Could not save active ride selection:', err);
+        showToast('Ride imported, but its selection could not be saved.');
         return true;
       }
-    } catch (e) {
-      showToast('Failed to parse code');
     }
-    return false;
+    showToast(message);
+    return true;
   }
 
   function importFromText() {

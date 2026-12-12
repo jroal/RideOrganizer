@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ride-organizer-pwa-v9';
+const CACHE_NAME = 'ride-organizer-pwa-v10';
 const CACHE_PREFIX = 'ride-organizer-pwa-';
 const ASSETS_TO_CACHE = [
   './',
