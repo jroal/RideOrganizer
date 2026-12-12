@@ -15,6 +15,12 @@ npm start
 Or run `python3 -m http.server 8000` and open <http://localhost:8000/>. Serve the
 app from localhost or HTTPS for the service worker and installation to work.
 
+In Organizer, enter a meeting time and a staging-area address or decimal GPS
+coordinates. The Ride Hub links the location to Google Maps and shows a map
+preview; opening the preview shares the location with Google and requires an
+internet connection. The details are saved on the device and included in full
+ride share codes. The meeting time is the local time at the staging area.
+
 ## PWA files
 
 - `index.html` contains the app.

@@ -141,6 +141,19 @@
       color: var(--text-muted);
     }
 
+    .staging-map {
+      display: block;
+      width: 100%;
+      height: 200px;
+      border: 0;
+      border-radius: 8px;
+      margin-top: 10px;
+    }
+
+    .staging-map[hidden] {
+      display: none;
+    }
+
     .grid-2 {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -419,6 +432,16 @@
       <h2 id="hub-ride-title">No Ride Selected</h2>
       <p id="hub-ride-date" class="hint" style="margin-bottom:12px;"></p>
 
+      <div class="radio-box" style="margin-bottom:12px;">
+        <div class="label">Meeting Time at Staging Area</div>
+        <div id="hub-meeting-time" class="value">Not set</div>
+        <div class="label" style="margin-top:10px;">Staging Area</div>
+        <a id="hub-staging-link" target="_blank" rel="noopener noreferrer" style="color:#fdba74; overflow-wrap:anywhere;"></a>
+        <span id="hub-staging-empty" class="hint">Not set</span>
+        <iframe id="hub-staging-map" class="staging-map" title="Staging area map" loading="lazy" referrerpolicy="no-referrer" hidden></iframe>
+        <p id="hub-map-hint" class="hint" hidden>Map preview requires internet and shares the staging location with Google Maps.</p>
+      </div>
+
       <div class="grid-2" style="margin-bottom: 12px;">
         <div class="radio-box">
           <div class="label">GMRS Channel</div>
@@ -574,6 +597,15 @@
       <div class="field">
         <label>Ride Date & Staging Info</label>
         <input type="text" id="edit-date" placeholder="e.g., Sat Dec 19 • 8:00 AM Staging" />
+      </div>
+      <div class="field">
+        <label for="edit-meeting-time">Meeting Time at Staging Area</label>
+        <input type="time" id="edit-meeting-time" />
+      </div>
+      <div class="field">
+        <label for="edit-staging-location">Staging Area Address or GPS Coordinates</label>
+        <input type="text" id="edit-staging-location" placeholder="e.g., 36.1425, -115.4218 or street address" />
+        <p class="hint">Riders can open this location in a map app. The map preview requires internet.</p>
       </div>
       <div class="grid-2">
         <div class="field">
@@ -878,6 +910,28 @@
     // 1. Hub Tab
     document.getElementById('hub-ride-title').textContent = ride.title || 'Untitled Ride';
     document.getElementById('hub-ride-date').textContent = ride.date || 'No date/staging notes set';
+    const meetingTime = ride.meetingTime || '';
+    document.getElementById('hub-meeting-time').textContent = meetingTime
+      ? new Date(2000, 0, 1, ...meetingTime.split(':').map(Number)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+      : 'Not set';
+    const stagingLocation = ride.stagingLocation || '';
+    const stagingLink = document.getElementById('hub-staging-link');
+    const stagingMap = document.getElementById('hub-staging-map');
+    stagingLink.hidden = !stagingLocation;
+    document.getElementById('hub-staging-empty').hidden = !!stagingLocation;
+    stagingMap.hidden = !stagingLocation;
+    document.getElementById('hub-map-hint').hidden = !stagingLocation;
+    if (stagingLocation) {
+      const locationQuery = encodeURIComponent(stagingLocation);
+      stagingLink.textContent = stagingLocation;
+      stagingLink.href = `https://www.google.com/maps/search/?api=1&query=${locationQuery}`;
+      const mapUrl = `https://maps.google.com/maps?q=${locationQuery}&output=embed`;
+      if (stagingMap.getAttribute('src') !== mapUrl) stagingMap.src = mapUrl;
+    } else {
+      stagingLink.textContent = '';
+      stagingLink.removeAttribute('href');
+      stagingMap.removeAttribute('src');
+    }
     document.getElementById('hub-gmrs-ch').textContent = ride.gmrsCh || 'Not Set';
     document.getElementById('hub-gmrs-tone').textContent = ride.gmrsTone || 'None';
     document.getElementById('hub-notes').textContent = ride.notes || '';
@@ -918,6 +972,8 @@
     // 2. Organizer Form
     document.getElementById('edit-title').value = ride.title || '';
     document.getElementById('edit-date').value = ride.date || '';
+    document.getElementById('edit-meeting-time').value = ride.meetingTime || '';
+    document.getElementById('edit-staging-location').value = ride.stagingLocation || '';
     const gmrsChannel = document.getElementById('edit-gmrs-ch');
     const previousChannel = gmrsChannel.querySelector('[data-previous-channel]');
     if (previousChannel) previousChannel.remove();
@@ -950,6 +1006,8 @@
     const ride = getActiveRide();
     ride.title = document.getElementById('edit-title').value.trim() || 'Untitled Ride';
     ride.date = document.getElementById('edit-date').value.trim();
+    ride.meetingTime = document.getElementById('edit-meeting-time').value;
+    ride.stagingLocation = document.getElementById('edit-staging-location').value.trim();
     const gmrsChannel = document.getElementById('edit-gmrs-ch');
     ride.gmrsCh = gmrsChannel.value ? gmrsChannel.selectedOptions[0].textContent.trim() : '';
     ride.gmrsTone = document.getElementById('edit-gmrs-tone').value.trim();
@@ -1126,6 +1184,8 @@
         t: 'ride',
         ti: ride.title,
         dt: ride.date,
+        mt: ride.meetingTime || '',
+        sl: ride.stagingLocation || '',
         gc: ride.gmrsCh,
         gt: ride.gmrsTone,
         gx: ride.gpxUrl,
@@ -1223,6 +1283,8 @@
           id: 'ride_' + Date.now(),
           title: data.ti || 'Imported Ride',
           date: data.dt || '',
+          meetingTime: data.mt || '',
+          stagingLocation: data.sl || '',
           gmrsCh: data.gc || '',
           gmrsTone: data.gt || '',
           gpxUrl: data.gx || '',
