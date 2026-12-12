@@ -87,6 +87,43 @@ Once you leave cell coverage, **RideOrganizer** works completely offline:
 
 ---
 
+## Part 5: For the Ride Organizer (Creating & Managing a Ride)
+
+If you are leading or organizing a ride, use this workflow to set up the ride details ahead of time and manage the roster at the trailhead.
+
+### Step 1: Create & Configure the Ride (Before the Ride)
+1. Open **RideOrganizer** and tap **+ Ride** at the top right to start a fresh ride (your own Rider Profile will be added to the roster automatically).
+2. Switch to the **Organizer** tab at theRoster QR** code.
+2. **Share Your Rider Card:** If you weren't on the organizer's list yet, tap **My Rider Card Only QR** on your **QR Sync** screen so the organizer (or other riders) can scan your phone.
+
+### Step 2: Set Up Off-Grid Texting (Mixed Groups)
+If some riders have a **Garmin inReach** and others only have a **Satellite-Capable Phone**, Garmin requires a quick "handshake" text while you still have cell service so phone-only riders can reply later over satellite:
+
+* **If You Have a Garmin inReach:**
+  1. Open your **Garmin Messenger** app → **Device** (or **Settings** → **Messages**) and make sure **Include Coordinates / Location** is turned **ON**.
+  2. In **RideOrganizer**, go to **Roster / SMS** and tap **👋 Send Handshake SMS** next to each **Sat Phone** rider (or copy their cell number into Garmin Messenger) to send a quick *"Trail check"* text.
+* **If You Have a Satellite Phone Only (No inReach):**
+  1. Watch for a *"Trail check"* text to arrive from each Garmin inReach rider in your normal **Messages** app.
+  2. **Leave those text threads open** (pin them to the top of your Messages app so they are easy to find). You do **not** need to save them as contacts.
+  3. *(Optional)* Copy the 10-digit number the text came from, paste it into the **Relay #** box next to that rider in **RideOrganizer**, and tap **Save**.
+
+---
+
+## Part 4: Using the App on the Trail (Zero Cell Service)
+
+Once you leave cell coverage, **RideOrganizer** works completely offline:
+
+* **Check Radio & Intercom Channels:** Open **Ride Hub** anytime to verify the group's GMRS channel, privacy tone, or Sena Mesh channel.
+* **Text Another Rider:** Open **Roster / SMS** and tap the message button next to the rider you want to reach:
+  * *InReach to InReach:* Use your **Garmin Messenger** app.
+  * *Phone to InReach:* Tap **💬 Open Relay SMS Thread** in RideOrganizer (or reply directly inside the pinned text thread in your Messages app).
+  * *Phone to Phone:* Tap **💬 Message** to text them via your phone's satellite connection.
+* **Find a Rider on Your Offline Map:** If someone texts you their GPS coordinates (e.g., `36.1425, -115.4218`), copy their message, paste it into the **Off-Grid Coordinate Pin Dropper** at the bottom of **Ride Hub**, and tap **Open Map App** to drop a pin right on your map.
+
+> **Trail Tip for Phone-Only Satellite Users:** Unlike a handlebar-mounted inReach that checks for messages automatically, smartphones must be stopped and pointed toward the open sky to send or check for waiting satellite texts. Keep messages short and plain text only (no photos or emojis).
+
+---
+
 ## Quick Troubleshooting
 
 * **"My phone says Offline Mode at the top—is the app broken?"**
