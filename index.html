@@ -1,0 +1,1280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#ea580c" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>TrailRide Organizer & Comms</title>
+  <link rel="manifest" href="./manifest.json" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-alt: #273549;
+      --border: #334155;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent: #ea580c;
+      --accent-hover: #c2410c;
+      --blue: #2563eb;
+      --green: #16a34a;
+      --amber: #d97706;
+      --red: #dc2626;
+      --radius: 12px;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      padding-bottom: 84px;
+      line-height: 1.45;
+    }
+
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .header-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .brand {
+      font-weight: 800;
+      font-size: 1.05rem;
+      letter-spacing: 0.3px;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .status-pill {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #14532d;
+      color: #86efac;
+      text-transform: uppercase;
+    }
+
+    .status-pill.offline {
+      background: #7c2d12;
+      color: #fdba74;
+    }
+
+    .ride-bar {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    select, input, textarea {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.95rem;
+      font-family: inherit;
+    }
+
+    select:focus, input:focus, textarea:focus {
+      outline: 2px solid var(--accent);
+      border-color: transparent;
+    }
+
+    .container {
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 14px;
+    }
+
+    .tab-panel {
+      display: none;
+    }
+
+    .tab-panel.active {
+      display: block;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+
+    .card h2 {
+      margin: 0 0 10px 0;
+      font-size: 1.05rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .card h3 {
+      margin: 0 0 8px 0;
+      font-size: 0.95rem;
+      color: var(--text-muted);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    @media (max-width: 480px) {
+      .grid-2 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: none;
+      border-radius: 8px;
+      padding: 11px 14px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      color: #fff;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      min-height: 44px;
+      text-align: center;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .btn-blue {
+      background: var(--blue);
+      border-color: var(--blue);
+    }
+
+    .btn-green {
+      background: var(--green);
+      border-color: var(--green);
+    }
+
+    .btn-amber {
+      background: var(--amber);
+      border-color: var(--amber);
+    }
+
+    .btn-danger {
+      background: var(--red);
+      border-color: var(--red);
+    }
+
+    .btn-sm {
+      padding: 7px 10px;
+      font-size: 0.82rem;
+      min-height: 36px;
+    }
+
+    .btn-block {
+      width: 100%;
+    }
+
+    .field {
+      margin-bottom: 12px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .radio-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      text-align: center;
+    }
+
+    .radio-box .label {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      letter-spacing: 0.5px;
+    }
+
+    .radio-box .value {
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: #fb923c;
+      margin-top: 2px;
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      text-transform: uppercase;
+    }
+
+    .badge-inreach {
+      background: #1e3a8a;
+      color: #93c5fd;
+    }
+
+    .badge-phone {
+      background: #3f3f46;
+      color: #e4e4e7;
+    }
+
+    .rider-item {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+
+    .rider-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .rider-name {
+      font-weight: 700;
+      font-size: 1rem;
+    }
+
+    .rider-meta {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .relay-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+      align-items: center;
+    }
+
+    .relay-row input {
+      padding: 7px 10px;
+      font-size: 0.85rem;
+    }
+
+    .actions-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .qr-wrapper {
+      background: #ffffff;
+      padding: 14px;
+      border-radius: 10px;
+      display: inline-block;
+      margin: 10px auto;
+    }
+
+    .center {
+      text-align: center;
+    }
+
+    .hint {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin: 6px 0 0 0;
+    }
+
+    .notice {
+      background: rgba(234, 88, 12, 0.14);
+      border: 1px solid rgba(234, 88, 12, 0.45);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.84rem;
+      margin-bottom: 12px;
+    }
+
+    nav.bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      z-index: 30;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    .nav-btn {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      padding: 10px 4px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+    }
+
+    .nav-btn.active {
+      color: #fb923c;
+    }
+
+    .nav-icon {
+      font-size: 1.2rem;
+    }
+
+    #qr-reader {
+      width: 100%;
+      border-radius: 10px;
+      overflow: hidden;
+      margin-top: 10px;
+    }
+
+    .toast {
+      position: fixed;
+      top: 74px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #0f172a;
+      color: #fff;
+      border: 1px solid var(--accent);
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      z-index: 50;
+      display: none;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.45);
+    }
+  </style>
+</head>
+<body>
+
+<div id="toast" class="toast"></div>
+
+<header>
+  <div class="header-top">
+    <div class="brand">🏍️ TrailRide Comms</div>
+    <span id="net-status" class="status-pill">Online</span>
+  </div>
+  <div class="ride-bar">
+    <select id="active-ride-select" aria-label="Select Active Ride"></select>
+    <button class="btn btn-primary btn-sm" onclick="createNewRidePrompt()" title="Create New Ride">+ Ride</button>
+  </div>
+</header>
+
+<main class="container">
+
+  <!-- TAB 1: RIDE HUB -->
+  <section id="tab-hub" class="tab-panel active">
+    <div class="card">
+      <h2 id="hub-ride-title">No Ride Selected</h2>
+      <p id="hub-ride-date" class="hint" style="margin-bottom:12px;"></p>
+
+      <div class="grid-2" style="margin-bottom: 12px;">
+        <div class="radio-box">
+          <div class="label">GMRS Channel</div>
+          <div id="hub-gmrs-ch" class="value">—</div>
+        </div>
+        <div class="radio-box">
+          <div class="label">Privacy Tone (CTCSS/DCS)</div>
+          <div id="hub-gmrs-tone" class="value">—</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <a id="hub-gpx-btn" href="#" target="_blank" rel="noopener" class="btn btn-primary btn-block">📥 Download GPX</a>
+        <a id="hub-cardo-btn" href="#" target="_blank" rel="noopener" class="btn btn-blue btn-block">🎧 Join Cardo DMC</a>
+      </div>
+      <div style="margin-top: 10px;">
+        <a id="hub-event-btn" href="#" target="_blank" rel="noopener" class="btn btn-block">📅 Open Event Page</a>
+      </div>
+      <p id="hub-notes" class="hint" style="margin-top:10px; white-space: pre-wrap;"></p>
+    </div>
+
+    <!-- OFF-GRID COORDINATE PIN DROPPER -->
+    <div class="card">
+      <h2>📍 Off-Grid Coordinate Pin Dropper</h2>
+      <p class="hint" style="margin-bottom:8px;">Paste any satellite text containing GPS coordinates (e.g., <code>36.1425, -115.4218</code>) to open it in your offline map app.</p>
+      <div class="field">
+        <textarea id="coord-input" rows="2" placeholder="Paste incoming SMS text with coordinates..."></textarea>
+      </div>
+      <div id="coord-result" style="display:none; margin-top:8px;">
+        <div class="actions-row">
+          <a id="geo-link" href="#" class="btn btn-green btn-sm">🗺️ Open Map App (Android/Geo)</a>
+          <a id="apple-map-link" href="#" class="btn btn-blue btn-sm">🍎 Apple Maps Pin</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: ROSTER & OPEN-THREAD SMS HANDSHAKE -->
+  <section id="tab-roster" class="tab-panel">
+    <div class="card">
+      <h2>1. My Rider Profile (Saved Permanently)</h2>
+      <div class="grid-2">
+        <div class="field">
+          <label>My Name / Callsign</label>
+          <input type="text" id="my-name" placeholder="e.g., Jim" />
+        </div>
+        <div class="field">
+          <label>My Mobile Number (+1...)</label>
+          <input type="tel" id="my-phone" placeholder="+17025550199" />
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label>My Satellite Comms</label>
+          <select id="my-device">
+            <option value="inreach">Garmin inReach (Messenger / Mini / GPSMAP)</option>
+            <option value="satphone">Satellite Phone Only (Pixel / iPhone / Galaxy)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Helmet / Radio Gear</label>
+          <input type="text" id="my-gear" placeholder="e.g., Cardo + GMRS" />
+        </div>
+      </div>
+      <button class="btn btn-primary btn-block" onclick="saveMyProfile()">Save My Profile & Sync to Ride</button>
+    </div>
+
+    <div class="card">
+      <h2>2. Trailhead Open-Thread Handshake</h2>
+      <div id="handshake-guide" class="notice"></div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <h3 style="margin:0;">Ride Roster (<span id="roster-count">0</span>)</h3>
+        <button class="btn btn-sm" onclick="toggleManualRiderForm()">+ Add Rider Manually</button>
+      </div>
+
+      <div id="manual-rider-form" style="display:none; background:var(--bg); padding:10px; border-radius:8px; border:1px solid var(--border); margin-bottom:12px;">
+        <div class="grid-2">
+          <div class="field">
+            <label>Rider Name</label>
+            <input type="text" id="add-r-name" placeholder="Name" />
+          </div>
+          <div class="field">
+            <label>Mobile Number (+1...)</label>
+            <input type="tel" id="add-r-phone" placeholder="+1..." />
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>Satellite Comms</label>
+            <select id="add-r-device">
+              <option value="inreach">Garmin inReach</option>
+              <option value="satphone">Satellite Phone Only</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Gear Tag</label>
+            <input type="text" id="add-r-gear" placeholder="Cardo / GMRS" />
+          </div>
+        </div>
+        <button class="btn btn-green btn-sm btn-block" onclick="addManualRider()">Add to Roster</button>
+      </div>
+
+      <div id="roster-list"></div>
+    </div>
+  </section>
+
+  <!-- TAB 3: QR SHARE & SCAN -->
+  <section id="tab-qr" class="tab-panel">
+    <div class="card center">
+      <h2>Share via QR Code (Zero Internet)</h2>
+      <p class="hint">Have riders scan your QR code at the staging area, or copy the compact code below to paste into a group chat.</p>
+
+      <div class="actions-row" style="justify-content:center; margin-top:10px;">
+        <button class="btn btn-primary btn-sm" onclick="renderQR('ride')">Full Ride + Roster QR</button>
+        <button class="btn btn-blue btn-sm" onclick="renderQR('rider')">My Rider Card Only QR</button>
+      </div>
+
+      <div class="qr-wrapper">
+        <div id="qrcode-canvas"></div>
+      </div>
+      <div id="qr-caption" class="hint" style="font-weight:700; color:#fff;"></div>
+
+      <div class="actions-row" style="justify-content:center; margin-top:10px;">
+        <button class="btn btn-sm" onclick="copySharePayload()">📋 Copy Share Code Text</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Scan or Import Ride / Rider</h2>
+      <div class="actions-row">
+        <button id="start-scan-btn" class="btn btn-green btn-block" onclick="startQrScanner()">📷 Open Camera QR Scanner</button>
+        <button id="stop-scan-btn" class="btn btn-danger btn-block" style="display:none;" onclick="stopQrScanner()">Stop Scanner</button>
+      </div>
+      <div id="qr-reader"></div>
+
+      <div class="field" style="margin-top:14px;">
+        <label>Or Paste Shared Ride / Rider Code Text</label>
+        <textarea id="import-text" rows="2" placeholder="Paste code string here..."></textarea>
+      </div>
+      <button class="btn btn-primary btn-block" onclick="importFromText()">Import Code</button>
+    </div>
+  </section>
+
+  <!-- TAB 4: ORGANIZER SETUP -->
+  <section id="tab-setup" class="tab-panel">
+    <div class="card">
+      <h2>Organizer Ride Configuration</h2>
+      <div class="field">
+        <label>Ride Title</label>
+        <input type="text" id="edit-title" placeholder="e.g., Red Rock to Lovell Canyon Loop" />
+      </div>
+      <div class="field">
+        <label>Ride Date & Staging Info</label>
+        <input type="text" id="edit-date" placeholder="e.g., Sat Dec 19 • 8:00 AM Staging" />
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label>GMRS Channel</label>
+          <input type="text" id="edit-gmrs-ch" placeholder="e.g., Ch 16 (462.575 MHz)" />
+        </div>
+        <div class="field">
+          <label>GMRS Privacy Tone</label>
+          <input type="text" id="edit-gmrs-tone" placeholder="e.g., Tone 14 (107.2 Hz) or None" />
+        </div>
+      </div>
+      <div class="field">
+        <label>Google Drive GPX Share Link</label>
+        <input type="url" id="edit-gpx" placeholder="https://drive.google.com/file/d/..." />
+        <p class="hint">Automatically converts Google Drive share URLs into direct .gpx download links.</p>
+      </div>
+      <div class="field">
+        <label>Cardo DMC Group Invite URL</label>
+        <input type="url" id="edit-cardo" placeholder="Paste link from Cardo Connect app..." />
+      </div>
+      <div class="field">
+        <label>Event URL (Facebook Event / Forum Post)</label>
+        <input type="url" id="edit-event" placeholder="https://www.facebook.com/events/..." />
+      </div>
+      <div class="field">
+        <label>Trail Notes / Check-in Rules</label>
+        <textarea id="edit-notes" rows="3" placeholder="e.g., Enable Include Coordinates in Garmin Messenger. Phone-only riders keep SMS relay threads open."></textarea>
+      </div>
+
+      <button class="btn btn-primary btn-block" onclick="saveRideConfig()">Save Ride Details</button>
+      <div style="margin-top:12px;">
+        <button class="btn btn-danger btn-sm btn-block" onclick="deleteCurrentRide()">Delete This Ride</button>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<nav class="bottom-nav">
+  <button class="nav-btn active" data-tab="tab-hub" onclick="switchTab('tab-hub', this)">
+    <span class="nav-icon">🧭</span>
+    <span>Ride Hub</span>
+  </button>
+  <button class="nav-btn" data-tab="tab-roster" onclick="switchTab('tab-roster', this)">
+    <span class="nav-icon">💬</span>
+    <span>Roster/SMS</span>
+  </button>
+  <button class="nav-btn" data-tab="tab-qr" onclick="switchTab('tab-qr', this)">
+    <span class="nav-icon">📲</span>
+    <span>QR Sync</span>
+  </button>
+  <button class="nav-btn" data-tab="tab-setup" onclick="switchTab('tab-setup', this)">
+    <span class="nav-icon">⚙️</span>
+    <span>Organizer</span>
+  </button>
+</nav>
+
+<script>
+  // Prefixed localStorage keys to isolate from other GitHub Pages PWAs
+  const STORAGE_PROFILE_KEY = 'ride_org_v1_profile';
+  const STORAGE_RIDES_KEY = 'ride_org_v1_rides';
+  const STORAGE_ACTIVE_ID_KEY = 'ride_org_v1_active_ride_id';
+
+  let profile = { name: '', phone: '', device: 'inreach', gear: '' };
+  let rides = [];
+  let activeRideId = null;
+  let currentQrMode = 'ride';
+  let html5QrCode = null;
+
+  // Register Service Worker
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch((err) => {
+        console.warn('SW registration failed:', err);
+      });
+    });
+  }
+
+  // Online / Offline indicator
+  function updateNetworkBadge() {
+    const el = document.getElementById('net-status');
+    if (navigator.onLine) {
+      el.textContent = 'Online';
+      el.classList.remove('offline');
+    } else {
+      el.textContent = 'Offline Mode';
+      el.classList.add('offline');
+    }
+  }
+  window.addEventListener('online', updateNetworkBadge);
+  window.addEventListener('offline', updateNetworkBadge);
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.style.display = 'block';
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => { t.style.display = 'none'; }, 2600);
+  }
+
+  function normalizePhone(num) {
+    if (!num) return '';
+    const cleaned = num.replace(/[^\d+]/g, '');
+    if (cleaned.length === 10 && !cleaned.startsWith('+')) {
+      return '+1' + cleaned;
+    }
+    return cleaned;
+  }
+
+  function convertDriveToDirectGpx(url) {
+    if (!url) return '';
+    const trimmed = url.trim();
+    const fileMatch = trimmed.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+    if (fileMatch && fileMatch[1]) {
+      return `https://drive.google.com/uc?export=download&id=${fileMatch[1]}`;
+    }
+    const idParamMatch = trimmed.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+    if (trimmed.includes('drive.google.com') && idParamMatch && idParamMatch[1]) {
+      return `https://drive.google.com/uc?export=download&id=${idParamMatch[1]}`;
+    }
+    return trimmed;
+  }
+
+  function initData() {
+    try {
+      const savedProfile = JSON.parse(localStorage.getItem(STORAGE_PROFILE_KEY));
+      if (savedProfile) profile = savedProfile;
+    } catch (e) {}
+
+    try {
+      const savedRides = JSON.parse(localStorage.getItem(STORAGE_RIDES_KEY));
+      if (Array.isArray(savedRides) && savedRides.length > 0) {
+        rides = savedRides;
+      }
+    } catch (e) {}
+
+    if (rides.length === 0) {
+      const defaultRide = {
+        id: 'ride_' + Date.now(),
+        title: 'Sample Dual-Sport Ride',
+        date: 'Staging Area • Before Leaving Cell Coverage',
+        gmrsCh: 'Ch 16 (462.575 MHz)',
+        gmrsTone: 'None (CSQ)',
+        gpxUrl: '',
+        cardoUrl: '',
+        eventUrl: '',
+        notes: '1. inReach riders: Turn ON "Include Coordinates" in Garmin Messenger.\n2. inReach riders: Send 1-on-1 "Trail check" SMS to each phone-only rider.\n3. Phone-only riders: Keep those SMS relay threads open (no contact save needed).',
+        roster: []
+      };
+      rides.push(defaultRide);
+      saveRides();
+    }
+
+    const savedActive = localStorage.getItem(STORAGE_ACTIVE_ID_KEY);
+    activeRideId = rides.some(r => r.id === savedActive) ? savedActive : rides[0].id;
+
+    populateProfileForm();
+    renderRideSelector();
+    renderAll();
+  }
+
+  function saveRides() {
+    localStorage.setItem(STORAGE_RIDES_KEY, JSON.stringify(rides));
+  }
+
+  function getActiveRide() {
+    return rides.find(r => r.id === activeRideId) || rides[0];
+  }
+
+  function populateProfileForm() {
+    document.getElementById('my-name').value = profile.name || '';
+    document.getElementById('my-phone').value = profile.phone || '';
+    document.getElementById('my-device').value = profile.device || 'inreach';
+    document.getElementById('my-gear').value = profile.gear || '';
+  }
+
+  function saveMyProfile() {
+    profile = {
+      name: document.getElementById('my-name').value.trim(),
+      phone: normalizePhone(document.getElementById('my-phone').value.trim()),
+      device: document.getElementById('my-device').value,
+      gear: document.getElementById('my-gear').value.trim()
+    };
+    localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(profile));
+
+    // Automatically upsert self into the active ride's roster
+    if (profile.name && profile.phone) {
+      const ride = getActiveRide();
+      const idx = ride.roster.findIndex(m => normalizePhone(m.phone) === profile.phone);
+      const entry = {
+        name: profile.name,
+        phone: profile.phone,
+        device: profile.device,
+        gear: profile.gear,
+        relayPhone: idx >= 0 ? (ride.roster[idx].relayPhone || '') : ''
+      };
+      if (idx >= 0) {
+        ride.roster[idx] = entry;
+      } else {
+        ride.roster.push(entry);
+      }
+      saveRides();
+    }
+
+    renderAll();
+    showToast('Rider profile saved & synced!');
+  }
+
+  function renderRideSelector() {
+    const sel = document.getElementById('active-ride-select');
+    sel.innerHTML = '';
+    rides.forEach(r => {
+      const opt = document.createElement('option');
+      opt.value = r.id;
+      opt.textContent = r.title || 'Untitled Ride';
+      if (r.id === activeRideId) opt.selected = true;
+      sel.appendChild(opt);
+    });
+    sel.onchange = () => {
+      activeRideId = sel.value;
+      localStorage.setItem(STORAGE_ACTIVE_ID_KEY, activeRideId);
+      renderAll();
+    };
+  }
+
+  function createNewRidePrompt() {
+    const title = prompt('Enter new ride name:');
+    if (!title || !title.trim()) return;
+    const newRide = {
+      id: 'ride_' + Date.now(),
+      title: title.trim(),
+      date: '',
+      gmrsCh: 'Ch 16 (462.575 MHz)',
+      gmrsTone: 'None',
+      gpxUrl: '',
+      cardoUrl: '',
+      eventUrl: '',
+      notes: '',
+      roster: []
+    };
+    if (profile.name && profile.phone) {
+      newRide.roster.push({
+        name: profile.name,
+        phone: profile.phone,
+        device: profile.device,
+        gear: profile.gear,
+        relayPhone: ''
+      });
+    }
+    rides.unshift(newRide);
+    activeRideId = newRide.id;
+    localStorage.setItem(STORAGE_ACTIVE_ID_KEY, activeRideId);
+    saveRides();
+    renderRideSelector();
+    renderAll();
+    switchTab('tab-setup', document.querySelector('[data-tab="tab-setup"]'));
+    showToast('New ride created');
+  }
+
+  function deleteCurrentRide() {
+    if (rides.length <= 1) {
+      showToast('Cannot delete the only ride');
+      return;
+    }
+    if (!confirm('Delete this ride and its roster?')) return;
+    rides = rides.filter(r => r.id !== activeRideId);
+    activeRideId = rides[0].id;
+    localStorage.setItem(STORAGE_ACTIVE_ID_KEY, activeRideId);
+    saveRides();
+    renderRideSelector();
+    renderAll();
+    showToast('Ride deleted');
+  }
+
+  function renderAll() {
+    const ride = getActiveRide();
+
+    // 1. Hub Tab
+    document.getElementById('hub-ride-title').textContent = ride.title || 'Untitled Ride';
+    document.getElementById('hub-ride-date').textContent = ride.date || 'No date/staging notes set';
+    document.getElementById('hub-gmrs-ch').textContent = ride.gmrsCh || 'Not Set';
+    document.getElementById('hub-gmrs-tone').textContent = ride.gmrsTone || 'None';
+    document.getElementById('hub-notes').textContent = ride.notes || '';
+
+    const gpxBtn = document.getElementById('hub-gpx-btn');
+    if (ride.gpxUrl) {
+      gpxBtn.href = convertDriveToDirectGpx(ride.gpxUrl);
+      gpxBtn.style.opacity = '1';
+      gpxBtn.style.pointerEvents = 'auto';
+    } else {
+      gpxBtn.href = '#';
+      gpxBtn.style.opacity = '0.45';
+      gpxBtn.style.pointerEvents = 'none';
+    }
+
+    const cardoBtn = document.getElementById('hub-cardo-btn');
+    if (ride.cardoUrl) {
+      cardoBtn.href = ride.cardoUrl;
+      cardoBtn.style.opacity = '1';
+      cardoBtn.style.pointerEvents = 'auto';
+    } else {
+      cardoBtn.href = '#';
+      cardoBtn.style.opacity = '0.45';
+      cardoBtn.style.pointerEvents = 'none';
+    }
+
+    const eventBtn = document.getElementById('hub-event-btn');
+    if (ride.eventUrl) {
+      eventBtn.href = ride.eventUrl;
+      eventBtn.style.opacity = '1';
+      eventBtn.style.pointerEvents = 'auto';
+    } else {
+      eventBtn.href = '#';
+      eventBtn.style.opacity = '0.45';
+      eventBtn.style.pointerEvents = 'none';
+    }
+
+    // 2. Organizer Form
+    document.getElementById('edit-title').value = ride.title || '';
+    document.getElementById('edit-date').value = ride.date || '';
+    document.getElementById('edit-gmrs-ch').value = ride.gmrsCh || '';
+    document.getElementById('edit-gmrs-tone').value = ride.gmrsTone || '';
+    document.getElementById('edit-gpx').value = ride.gpxUrl || '';
+    document.getElementById('edit-cardo').value = ride.cardoUrl || '';
+    document.getElementById('edit-event').value = ride.eventUrl || '';
+    document.getElementById('edit-notes').value = ride.notes || '';
+
+    // 3. Roster & Handshake Guide
+    renderRoster(ride);
+
+    // 4. QR Code
+    renderQR(currentQrMode);
+  }
+
+  function saveRideConfig() {
+    const ride = getActiveRide();
+    ride.title = document.getElementById('edit-title').value.trim() || 'Untitled Ride';
+    ride.date = document.getElementById('edit-date').value.trim();
+    ride.gmrsCh = document.getElementById('edit-gmrs-ch').value.trim();
+    ride.gmrsTone = document.getElementById('edit-gmrs-tone').value.trim();
+    ride.gpxUrl = document.getElementById('edit-gpx').value.trim();
+    ride.cardoUrl = document.getElementById('edit-cardo').value.trim();
+    ride.eventUrl = document.getElementById('edit-event').value.trim();
+    ride.notes = document.getElementById('edit-notes').value.trim();
+
+    saveRides();
+    renderRideSelector();
+    renderAll();
+    switchTab('tab-hub', document.querySelector('[data-tab="tab-hub"]'));
+    showToast('Ride details saved!');
+  }
+
+  function toggleManualRiderForm() {
+    const form = document.getElementById('manual-rider-form');
+    form.style.display = form.style.display === 'none' ? 'block' : 'none';
+  }
+
+  function addManualRider() {
+    const name = document.getElementById('add-r-name').value.trim();
+    const phone = normalizePhone(document.getElementById('add-r-phone').value.trim());
+    const device = document.getElementById('add-r-device').value;
+    const gear = document.getElementById('add-r-gear').value.trim();
+
+    if (!name || !phone) {
+      showToast('Enter rider name & mobile number');
+      return;
+    }
+
+    const ride = getActiveRide();
+    const idx = ride.roster.findIndex(r => normalizePhone(r.phone) === phone);
+    if (idx >= 0) {
+      ride.roster[idx] = { ...ride.roster[idx], name, phone, device, gear };
+    } else {
+      ride.roster.push({ name, phone, device, gear, relayPhone: '' });
+    }
+
+    document.getElementById('add-r-name').value = '';
+    document.getElementById('add-r-phone').value = '';
+    document.getElementById('add-r-gear').value = '';
+    document.getElementById('manual-rider-form').style.display = 'none';
+
+    saveRides();
+    renderAll();
+    showToast('Rider added to roster');
+  }
+
+  function updateRelayNumber(index, val) {
+    const ride = getActiveRide();
+    if (ride.roster[index]) {
+      ride.roster[index].relayPhone = normalizePhone(val.trim());
+      saveRides();
+      renderRoster(ride);
+      showToast('Relay number saved');
+    }
+  }
+
+  function removeRider(index) {
+    const ride = getActiveRide();
+    ride.roster.splice(index, 1);
+    saveRides();
+    renderAll();
+  }
+
+  function buildSmsHref(phone, bodyText) {
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+    const sep = isIOS ? '&' : '?';
+    return bodyText ? `sms:${phone}${sep}body=${encodeURIComponent(bodyText)}` : `sms:${phone}`;
+  }
+
+  function renderRoster(ride) {
+    const guideEl = document.getElementById('handshake-guide');
+    if (profile.device === 'inreach') {
+      guideEl.innerHTML = `<strong>You are on Garmin inReach:</strong> Tap <em>"Send Handshake SMS"</em> next to each <strong>Satellite Phone Only</strong> rider below (or copy their cell number into Garmin Messenger) before leaving cell service so they get your open SMS relay thread.`;
+    } else {
+      guideEl.innerHTML = `<strong>You are on Satellite Phone Only:</strong> Have each <strong>Garmin inReach</strong> rider text you first. Leave their incoming SMS thread open in Messages (no need to save a contact), or paste their 10-digit relay number below for 1-tap launch.`;
+    }
+
+    document.getElementById('roster-count').textContent = ride.roster.length;
+    const listEl = document.getElementById('roster-list');
+    listEl.innerHTML = '';
+
+    if (ride.roster.length === 0) {
+      listEl.innerHTML = '<p class="hint">No riders on this roster yet. Save your profile above or scan riders in the QR Sync tab.</p>';
+      return;
+    }
+
+    ride.roster.forEach((r, idx) => {
+      const isMe = profile.phone && normalizePhone(r.phone) === normalizePhone(profile.phone);
+      const isInReach = r.device === 'inreach';
+      const card = document.createElement('div');
+      card.className = 'rider-item';
+
+      let actionsHtml = '';
+
+      if (!isMe) {
+        if (profile.device === 'inreach' && !isInReach) {
+          // inReach user -> Satellite Phone user: Handshake SMS
+          const handshakeBody = `Trail check - ${profile.name || 'Rider'} (inReach)`;
+          actionsHtml += `<a href="${buildSmsHref(r.phone, handshakeBody)}" class="btn btn-amber btn-sm">👋 Send Handshake SMS</a>`;
+          actionsHtml += `<button class="btn btn-sm" onclick="copyText('${r.phone}')">📋 Copy Cell #</button>`;
+        } else if (profile.device === 'satphone' && isInReach) {
+          // Satellite Phone user -> inReach user: Use relay number if saved, else cell
+          const targetNum = r.relayPhone || r.phone;
+          const label = r.relayPhone ? '💬 Open Relay SMS Thread' : '💬 Text Cell (Add Relay # Below)';
+          actionsHtml += `<a href="${buildSmsHref(targetNum, '')}" class="btn btn-green btn-sm">${label}</a>`;
+        } else {
+          // Same-type pairing (inReach<->inReach or Phone<->Phone)
+          actionsHtml += `<a href="${buildSmsHref(r.phone, '')}" class="btn btn-blue btn-sm">💬 Message (${r.phone})</a>`;
+          actionsHtml += `<button class="btn btn-sm" onclick="copyText('${r.phone}')">📋 Copy #</button>`;
+        }
+      }
+
+      let relayInputHtml = '';
+      if (!isMe && profile.device === 'satphone' && isInReach) {
+        relayInputHtml = `
+          <div class="relay-row">
+            <input type="tel" id="relay-in-${idx}" value="${r.relayPhone || ''}" placeholder="Paste 10-digit Garmin relay #..." />
+            <button class="btn btn-primary btn-sm" onclick="updateRelayNumber(${idx}, document.getElementById('relay-in-${idx}').value)">Save</button>
+          </div>
+        `;
+      }
+
+      card.innerHTML = `
+        <div class="rider-header">
+          <div>
+            <div class="rider-name">${escapeHtml(r.name)} ${isMe ? '<span class="badge" style="background:#14532d;color:#86efac;">You</span>' : ''}</div>
+            <div class="rider-meta">${escapeHtml(r.phone)} ${r.gear ? '• ' + escapeHtml(r.gear) : ''}</div>
+          </div>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <span class="badge ${isInReach ? 'badge-inreach' : 'badge-phone'}">${isInReach ? 'inReach' : 'Sat Phone'}</span>
+            <button class="btn btn-sm" style="padding:2px 7px; min-height:28px;" onclick="removeRider(${idx})" title="Remove">✕</button>
+          </div>
+        </div>
+        ${relayInputHtml}
+        <div class="actions-row">${actionsHtml}</div>
+      `;
+      listEl.appendChild(card);
+    });
+  }
+
+  function escapeHtml(str) {
+    return (str || '').replace(/[&<>"']/g, (m) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[m]));
+  }
+
+  function copyText(txt) {
+    navigator.clipboard.writeText(txt).then(() => showToast('Copied: ' + txt));
+  }
+
+  // QR Payload Encoding / Decoding (Compact keys to keep QR dense-safe)
+  function buildSharePayload(mode) {
+    const ride = getActiveRide();
+    if (mode === 'rider') {
+      const p = {
+        t: 'rider',
+        n: profile.name || 'Rider',
+        p: profile.phone || '',
+        d: profile.device || 'inreach',
+        g: profile.gear || ''
+      };
+      return 'R1:' + JSON.stringify(p);
+    } else {
+      const cleanRoster = ride.roster.map(r => ({
+        n: r.name,
+        p: r.phone,
+        d: r.device,
+        g: r.gear || ''
+      }));
+      const pkg = {
+        t: 'ride',
+        ti: ride.title,
+        dt: ride.date,
+        gc: ride.gmrsCh,
+        gt: ride.gmrsTone,
+        gx: ride.gpxUrl,
+        cd: ride.cardoUrl,
+        ev: ride.eventUrl,
+        nt: ride.notes,
+        rs: cleanRoster
+      };
+      return 'R1:' + JSON.stringify(pkg);
+    }
+  }
+
+  function renderQR(mode) {
+    currentQrMode = mode;
+    const container = document.getElementById('qrcode-canvas');
+    container.innerHTML = '';
+    const payload = buildSharePayload(mode);
+    const caption = document.getElementById('qr-caption');
+
+    if (mode === 'rider') {
+      caption.textContent = profile.name ? `Rider Card: ${profile.name} (${profile.phone})` : 'Save your profile in Roster/SMS first!';
+    } else {
+      caption.textContent = `Full Ride Package: ${getActiveRide().title} (${getActiveRide().roster.length} riders)`;
+    }
+
+    try {
+      new QRCode(container, {
+        text: payload,
+        width: 230,
+        height: 230,
+        colorDark: '#000000',
+        colorLight: '#ffffff',
+        correctLevel: QRCode.CorrectLevel.L
+      });
+    } catch (e) {
+      container.innerHTML = '<p style="color:#000;font-size:0.8rem;">Payload too large for single QR — use Copy Share Code Text below.</p>';
+    }
+  }
+
+  function copySharePayload() {
+    const payload = buildSharePayload(currentQrMode);
+    navigator.clipboard.writeText(payload).then(() => showToast('Share code copied to clipboard!'));
+  }
+
+  function processImportedPayload(raw) {
+    const trimmed = (raw || '').trim();
+    if (!trimmed.startsWith('R1:')) {
+      showToast('Invalid code format');
+      return false;
+    }
+    try {
+      const data = JSON.parse(trimmed.slice(3));
+      if (data.t === 'rider') {
+        if (!data.n || !data.p) return false;
+        const ride = getActiveRide();
+        const phone = normalizePhone(data.p);
+        const idx = ride.roster.findIndex(r => normalizePhone(r.phone) === phone);
+        const entry = {
+          name: data.n,
+          phone: phone,
+          device: data.d || 'inreach',
+          gear: data.g || '',
+          relayPhone: idx >= 0 ? (ride.roster[idx].relayPhone || '') : ''
+        };
+        if (idx >= 0) ride.roster[idx] = entry;
+        else ride.roster.push(entry);
+        saveRides();
+        renderAll();
+        showToast(`Added rider: ${data.n}`);
+        return true;
+      } else if (data.t === 'ride') {
+        const importedRoster = Array.isArray(data.rs) ? data.rs.map(r => ({
+          name: r.n,
+          phone: normalizePhone(r.p),
+          device: r.d || 'inreach',
+          gear: r.g || '',
+          relayPhone: ''
+        })) : [];
+
+        // Ensure current user stays in roster if profile exists
+        if (profile.name && profile.phone) {
+          const selfIdx = importedRoster.findIndex(r => normalizePhone(r.phone) === normalizePhone(profile.phone));
+          if (selfIdx < 0) {
+            importedRoster.push({
+              name: profile.name,
+              phone: profile.phone,
+              device: profile.device,
+              gear: profile.gear,
+              relayPhone: ''
+            });
+          }
+        }
+
+        const newRide = {
+          id: 'ride_' + Date.now(),
+          title: data.ti || 'Imported Ride',
+          date: data.dt || '',
+          gmrsCh: data.gc || '',
+          gmrsTone: data.gt || '',
+          gpxUrl: data.gx || '',
+          cardoUrl: data.cd || '',
+          eventUrl: data.ev || '',
+          notes: data.nt || '',
+          roster: importedRoster
+        };
+        rides.unshift(newRide);
+        activeRideId = newRide.id;
+        localStorage.setItem(STORAGE_ACTIVE_ID_KEY, activeRideId);
+        saveRides();
+        renderRideSelector();
+        renderAll();
+        showToast(`Loaded ride: ${newRide.title}`);
+        return true;
+      }
+    } catch (e) {
+      showToast('Failed to parse code');
+    }
+    return false;
+  }
+
+  function importFromText() {
+    const val = document.getElementById('import-text').value;
+    if (processImportedPayload(val)) {
+      document.getElementById('import-text').value = '';
+      switchTab('tab-hub', document.querySelector('[data-tab="tab-hub"]'));
+    }
+  }
+
+  function startQrScanner() {
+    const startBtn = document.getElementById('start-scan-btn');
+    const stopBtn = document.getElementById('stop-scan-btn');
+    startBtn.style.display = 'none';
+    stopBtn.style.display = 'block';
+
+    html5QrCode = new Html5Qrcode('qr-reader');
+    html5QrCode.start(
+      { facingMode: 'environment' },
+      { fps: 10, qrbox: { width: 220, height: 220 } },
+      (decodedText) => {
+        if (processImportedPayload(decodedText)) {
+          stopQrScanner();
+          switchTab('tab-roster', document.querySelector('[data-tab="tab-roster"]'));
+        }
+      },
+      () => {}
+    ).catch((err) => {
+      showToast('Camera unavailable (HTTPS required)');
+      stopQrScanner();
+    });
+  }
+
+  function stopQrScanner() {
+    const startBtn = document.getElementById('start-scan-btn');
+    const stopBtn = document.getElementById('stop-scan-btn');
+    startBtn.style.display = 'block';
+    stopBtn.style.display = 'none';
+    if (html5QrCode) {
+      html5QrCode.stop().then(() => html5QrCode.clear()).catch(() => {});
+      html5QrCode = null;
+    }
+  }
+
+  // Coordinate Parser on Ride Hub
+  document.getElementById('coord-input').addEventListener('input', (e) => {
+    const text = e.target.value;
+    const match = text.match(/(-?\d{1,2}\.\d+)[,\s]+(-?\d{1,3}\.\d+)/);
+    const resBox = document.getElementById('coord-result');
+    if (match) {
+      const lat = match[1];
+      const lon = match[2];
+      document.getElementById('geo-link').href = `geo:${lat},${lon}?q=${lat},${lon}(RiderPin)`;
+      document.getElementById('apple-map-link').href = `https://maps.apple.com/?q=${lat},${lon}`;
+      resBox.style.display = 'block';
+    } else {
+      resBox.style.display = 'none';
+    }
+  });
+
+  function switchTab(tabId, btnEl) {
+    stopQrScanner();
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById(tabId).classList.add('active');
+    if (btnEl) btnEl.classList.add('active');
+  }
+
+  updateNetworkBadge();
+  initData();
+</script>
+</body>
+</html>
