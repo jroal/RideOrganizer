@@ -1,7 +1,7 @@
 {
   "name": "rideorganizer",
   "version": "1.0.0",
-  "description": "Progressive web app starter for organizing off-roading events",
+  "description": "Offline-ready progressive web app for organizing off-roading rides",
   "scripts": {
     "start": "python3 -m http.server 8000"
   },
