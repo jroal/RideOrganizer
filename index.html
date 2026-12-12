@@ -416,7 +416,10 @@
 <header>
   <div class="header-top">
     <div class="brand">🏍️ TrailRide Comms</div>
-    <span id="net-status" class="status-pill">Online</span>
+    <div style="display:flex; align-items:center; gap:8px;">
+      <span id="net-status" class="status-pill">Online</span>
+      <button id="refresh-app" class="btn btn-sm" onclick="clearCacheAndReload()">Clear cache &amp; reload</button>
+    </div>
   </div>
   <div class="ride-bar">
     <select id="active-ride-select" aria-label="Select Active Ride"></select>
@@ -554,6 +557,7 @@
     <div class="card center">
       <h2>Share via QR Code (Zero Internet)</h2>
       <p class="hint">Have riders scan your QR code at the staging area, or copy the compact code below to paste into a group chat.</p>
+      <p class="hint">Rides are saved on this browser, not shared automatically between devices. Share a new code after making changes; importing a ride creates a separate copy.</p>
 
       <div class="actions-row" style="justify-content:center; margin-top:10px;">
         <button class="btn btn-primary btn-sm" onclick="renderQR('ride')">Full Ride + Roster QR</button>
@@ -698,11 +702,12 @@
   let activeRideId = null;
   let currentQrMode = 'ride';
   let html5QrCode = null;
+  const dirtyFields = new Set();
 
   // Register Service Worker
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch((err) => {
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch((err) => {
         console.warn('SW registration failed:', err);
       });
     });
@@ -729,6 +734,123 @@
     clearTimeout(t._timer);
     t._timer = setTimeout(() => { t.style.display = 'none'; }, 2600);
   }
+
+  async function clearCacheAndReload() {
+    if (!confirm('Clear cached app files and reload? Saved rides and your profile will be kept. Unsaved form changes will be lost.')) return;
+    const button = document.getElementById('refresh-app');
+    button.disabled = true;
+    try {
+      // A unique URL avoids the existing service worker's cache-first response.
+      const response = await fetch('./sw.js?refresh=' + Date.now(), { cache: 'no-store' });
+      if (!response.ok) throw new Error('Could not reach the app server');
+      if ('serviceWorker' in navigator) {
+        const registration = await navigator.serviceWorker.getRegistration('./');
+        if (registration) {
+          await registration.update();
+          const worker = registration.installing || registration.waiting;
+          if (worker && worker.state !== 'activated') {
+            await new Promise((resolve, reject) => {
+              const timeout = setTimeout(() => {
+                worker.removeEventListener('statechange', onStateChange);
+                reject(new Error('Service worker update timed out'));
+              }, 15000);
+              function onStateChange() {
+                if (worker.state === 'activated') {
+                  clearTimeout(timeout);
+                  worker.removeEventListener('statechange', onStateChange);
+                  resolve();
+                } else if (worker.state === 'redundant') {
+                  clearTimeout(timeout);
+                  worker.removeEventListener('statechange', onStateChange);
+                  reject(new Error('Service worker update failed'));
+                }
+              }
+              worker.addEventListener('statechange', onStateChange);
+              onStateChange();
+            });
+          }
+        }
+      }
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.filter(key => key.startsWith('ride-organizer-pwa-')).map(key => caches.delete(key)));
+      }
+      window.location.reload();
+    } catch (err) {
+      console.error('Could not clear the app cache:', err);
+      showToast('Could not refresh app. Check your connection and try again.');
+      button.disabled = false;
+    }
+  }
+
+  document.querySelectorAll('#tab-setup input, #tab-setup select, #tab-setup textarea, #tab-roster [id^="my-"]').forEach((field) => {
+    field.addEventListener('input', () => dirtyFields.add(field.id));
+    field.addEventListener('change', () => dirtyFields.add(field.id));
+  });
+
+  function clearDraftFields(prefix) {
+    for (const id of dirtyFields) {
+      if (id.startsWith(prefix)) dirtyFields.delete(id);
+    }
+  }
+
+  window.addEventListener('storage', (event) => {
+    if (event.storageArea !== localStorage || ![STORAGE_RIDES_KEY, STORAGE_PROFILE_KEY].includes(event.key)) return;
+    try {
+      if (event.key === STORAGE_PROFILE_KEY) {
+        const updatedProfile = JSON.parse(localStorage.getItem(STORAGE_PROFILE_KEY));
+        if (!updatedProfile) return;
+        const drafts = new Map([...dirtyFields].filter(id => id.startsWith('my-')).map(id => [id, document.getElementById(id).value]));
+        profile = updatedProfile;
+        populateProfileForm();
+        drafts.forEach((value, id) => { document.getElementById(id).value = value; });
+        renderRoster(getActiveRide());
+        renderQR(currentQrMode);
+      } else {
+        const updatedRides = JSON.parse(localStorage.getItem(STORAGE_RIDES_KEY));
+        if (!Array.isArray(updatedRides) || !updatedRides.length) return;
+        const drafts = new Map([...dirtyFields].filter(id => id.startsWith('edit-')).map(id => {
+          const field = document.getElementById(id);
+          return [id, { value: field.value, text: field.selectedOptions?.[0]?.textContent }];
+        }));
+        if (!updatedRides.some(ride => ride.id === activeRideId)) {
+          if (drafts.size && confirm('This ride was deleted in another tab. Keep your unsaved edits as a new ride?')) {
+            const recoveredRide = { ...getActiveRide(), id: 'ride_' + Date.now() + '_' + Math.random().toString(36).slice(2) };
+            updatedRides.unshift(recoveredRide);
+            activeRideId = recoveredRide.id;
+            rides = updatedRides;
+            localStorage.setItem(STORAGE_ACTIVE_ID_KEY, activeRideId);
+            saveRideConfig();
+            showToast('Deleted ride restored with your edits');
+            return;
+          }
+          clearDraftFields('edit-');
+          drafts.clear();
+          activeRideId = updatedRides[0].id;
+        }
+        rides = updatedRides;
+        renderRideSelector();
+        renderAll();
+        drafts.forEach(({ value, text }, id) => {
+          const field = document.getElementById(id);
+          if (id === 'edit-gmrs-ch' && value === 'previous') {
+            let option = field.querySelector('[data-previous-channel]');
+            if (!option) {
+              option = document.createElement('option');
+              option.value = 'previous';
+              option.dataset.previousChannel = '';
+              field.appendChild(option);
+            }
+            option.textContent = text;
+          }
+          field.value = value;
+        });
+      }
+    } catch (err) {
+      console.error('Could not apply changes from another tab:', err);
+      showToast('Could not load changes from another tab');
+    }
+  });
 
   function normalizePhone(num) {
     if (!num) return '';
@@ -814,6 +936,7 @@
       gear: document.getElementById('my-gear').value.trim()
     };
     localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(profile));
+    clearDraftFields('my-');
 
     // Automatically upsert self into the active ride's roster
     if (profile.name && profile.phone) {
@@ -849,6 +972,11 @@
       sel.appendChild(opt);
     });
     sel.onchange = () => {
+      if ([...dirtyFields].some(id => id.startsWith('edit-')) && !confirm('Discard unsaved ride details?')) {
+        sel.value = activeRideId;
+        return;
+      }
+      clearDraftFields('edit-');
       activeRideId = sel.value;
       localStorage.setItem(STORAGE_ACTIVE_ID_KEY, activeRideId);
       renderAll();
@@ -1017,6 +1145,7 @@
     ride.notes = document.getElementById('edit-notes').value.trim();
 
     saveRides();
+    clearDraftFields('edit-');
     renderRideSelector();
     renderAll();
     switchTab('tab-hub', document.querySelector('[data-tab="tab-hub"]'));
