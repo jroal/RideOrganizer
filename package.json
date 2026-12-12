@@ -1,0 +1,10 @@
+{
+  "name": "rideorganizer",
+  "version": "1.0.0",
+  "description": "Progressive web app starter for organizing off-roading events",
+  "scripts": {
+    "start": "python3 -m http.server 8000"
+  },
+  "license": "Apache-2.0",
+  "private": true
+}
