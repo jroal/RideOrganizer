@@ -35,6 +35,10 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
   if (event.request.mode === 'navigate') {
+    const requestUrl = new URL(event.request.url);
+    const appPath = new URL('./', self.location.href).pathname;
+    if (requestUrl.pathname !== appPath && requestUrl.pathname !== `${appPath}index.html`) return;
+
     event.respondWith(
       fetch(new Request(event.request, { cache: 'no-cache' })).then((response) => {
         if (response.ok) {

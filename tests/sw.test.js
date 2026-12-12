@@ -25,7 +25,7 @@ function worker({ network, entries = {} }) {
     }
   };
   const self = {
-    location: { origin: 'https://example.test' },
+    location: { origin: 'https://example.test', href: 'https://example.test/RideOrganizer/sw.js' },
     clients: { claim() {} },
     skipWaiting() {},
     addEventListener: (name, handler) => { handlers[name] = handler; }
@@ -37,7 +37,7 @@ function worker({ network, entries = {} }) {
       Object.assign(this, options);
     }
   }
-  vm.runInNewContext(fs.readFileSync('sw.js', 'utf8'), { self, caches, fetch: network, Promise, Request, console });
+  vm.runInNewContext(fs.readFileSync('sw.js', 'utf8'), { self, caches, fetch: network, Promise, Request, URL, console });
   return { handlers, stores, installedUrls };
 }
 
@@ -58,7 +58,7 @@ test('navigation uses the network and updates the offline page', async () => {
   const pending = [];
   let response;
   app.handlers.fetch({
-    request: { method: 'GET', mode: 'navigate' },
+    request: { method: 'GET', mode: 'navigate', url: 'https://example.test/RideOrganizer/' },
     respondWith: (promise) => { response = promise; },
     waitUntil: (promise) => pending.push(promise)
   });
@@ -74,11 +74,22 @@ test('navigation falls back to the offline page when the network fails', async (
   });
   let response;
   app.handlers.fetch({
-    request: { method: 'GET', mode: 'navigate' },
+    request: { method: 'GET', mode: 'navigate', url: 'https://example.test/RideOrganizer/' },
     respondWith: (promise) => { response = promise; },
     waitUntil() {}
   });
   assert.equal(await response, 'offline page');
+});
+
+test('non-app pages do not replace the offline app shell', () => {
+  const app = worker({ network: async () => {} });
+  let intercepted = false;
+  app.handlers.fetch({
+    request: { method: 'GET', mode: 'navigate', url: 'https://example.test/RideOrganizer/UsersManual.html' },
+    respondWith: () => { intercepted = true; },
+    waitUntil() {}
+  });
+  assert.equal(intercepted, false);
 });
 
 test('activation removes only obsolete RideOrganizer caches', async () => {
