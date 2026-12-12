@@ -4,17 +4,6 @@ RideOrganizer is an installable, offline-ready progressive web app for organizin
 group off-roading rides. The app includes ride setup, rider profiles, QR sharing,
 and off-grid coordinate tools.
 
-## Run locally
-
-With Python 3 installed, run:
-
-```sh
-npm start
-```
-
-Or run `python3 -m http.server 8000` and open <http://localhost:8000/>. Serve the
-app from localhost or HTTPS for the service worker and installation to work.
-
 In Organizer, enter a meeting time and a staging-area address or decimal GPS
 coordinates. The Ride Hub links the location to Google Maps and shows a map
 preview; opening the preview shares the location with Google and requires an
@@ -81,3 +70,13 @@ This software is provided **"AS IS"**, without warranty of any kind, express or 
 Download this app: [https://jroal.github.io/RideOrganizer/](https://jroal.github.io/RideOrganizer/) 
 <img width="1155" height="1155" alt="RideOrganizerQR" src="https://github.com/user-attachments/assets/54cc98ae-92ce-4ec9-87da-3546e6f9660d" />
 
+## Run locally
+
+With Python 3 installed, run:
+
+```sh
+npm start
+```
+
+Or run `python3 -m http.server 8000` and open <http://localhost:8000/>. Serve the
+app from localhost or HTTPS for the service worker and installation to work.
