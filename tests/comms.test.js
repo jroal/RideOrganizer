@@ -70,6 +70,77 @@ test('profile configurations sync and share', () => {
   assert.equal(a.run('rides[0].roster[0].gear'), 'Sena + GMRS/FRS');
 });
 
+test('full ride codes merge both ways without losing local relay numbers', () => {
+  const organizer = app();
+  const rider = app();
+  organizer.run(`rides = [{
+    id: 'shared', title: 'Original', date: 'Saturday', startDate: '2035-09-05',
+    startTime: '08:45', startAt: '2035-09-05T08:45:00.000Z',
+    meetingTime: '09:00', stagingLocation: 'Trailhead', gmrsCh: '7',
+    gmrsTone: '88.5', senaCh: '4', gpxUrl: 'https://drive.google.com/file/d/test/view',
+    cardoUrl: 'https://example.com/cardo', eventUrl: 'https://example.com/event',
+    notes: 'Be ready', roster: [{ name: 'Organizer', phone: '+17025550100',
+      device: 'inreach', gear: 'Sena', relayPhone: '+17025550999' }]
+  }]; activeRideId = 'shared'`);
+  rider.run(`profile = { name: 'Rider', phone: '7025550101', device: 'phone', gear: 'Cardo' }`);
+  const firstCode = organizer.run("buildSharePayload('ride')");
+  assert.equal(JSON.parse(firstCode.slice(3)).id, 'shared');
+  assert.equal(rider.run(`processImportedPayload(${JSON.stringify(firstCode)})`), true);
+  assert.equal(rider.run("rides.find(r => r.id === 'shared').roster.length"), 2);
+  assert.equal(rider.run("rides.find(r => r.id === 'shared').roster[0].relayPhone"), '');
+  const returnCode = rider.run("buildSharePayload('ride')");
+  assert.equal(organizer.run(`processImportedPayload(${JSON.stringify(returnCode)})`), true);
+  assert.equal(organizer.run('rides.length'), 1);
+  assert.equal(organizer.run('rides[0].roster.length'), 2);
+  assert.equal(organizer.run('rides[0].roster[0].relayPhone'), '+17025550999');
+  assert.equal(organizer.run('rides[0].roster[1].relayPhone'), '');
+  assert.equal(organizer.run("localStorage.getItem('ride_org_v1_active_ride_id')"), 'shared');
+  assert.equal(JSON.parse(organizer.localStorage.getItem('ride_org_v1_rides'))[0].roster.length, 2);
+  for (const [field, expected] of Object.entries({
+    title: 'Original', date: 'Saturday', startDate: '2035-09-05', startTime: '08:45',
+    startAt: '2035-09-05T08:45:00.000Z', meetingTime: '09:00', stagingLocation: 'Trailhead',
+    gmrsCh: '7', gmrsTone: '88.5', senaCh: '4', gpxUrl: 'https://drive.google.com/file/d/test/view',
+    cardoUrl: 'https://example.com/cardo', eventUrl: 'https://example.com/event', notes: 'Be ready'
+  })) assert.equal(organizer.run(`rides[0][${JSON.stringify(field)}]`), expected);
+  assert.equal(organizer.run(`processImportedPayload(${JSON.stringify(returnCode)})`), true);
+  assert.equal(organizer.run('rides[0].roster.length'), 2);
+});
+
+test('matching ride imports update supplied rider fields and preserve local riders and relay numbers', () => {
+  const a = app();
+  a.run(`rides = [{ id: 'a', title: 'Before', date: 'Old', roster: [
+    { name: 'Old name', phone: '(702) 555-0100', device: 'inreach', gear: 'Sena', relayPhone: '5551234' },
+    { name: 'Local', phone: '+17025550102', device: 'phone', gear: '', relayPhone: '5559876' }
+  ] }]; profile = { name: 'Me', phone: '+17025550101', device: 'phone', gear: '' }`);
+  const code = 'R1:' + JSON.stringify({
+    t: 'ride', id: 'a', ti: 'Updated', dt: 'New', sc: '8',
+    rs: [{ n: 'Updated name', p: '+17025550100', g: '' }, { n: 'Me shared', p: '7025550101', d: 'phone' }]
+  });
+  assert.equal(a.run(`processImportedPayload(${JSON.stringify(code)})`), true);
+  assert.equal(a.run('rides.length'), 1);
+  assert.equal(a.run('rides[0].title'), 'Updated');
+  assert.equal(a.run('rides[0].senaCh'), '8');
+  assert.equal(a.run('rides[0].roster.length'), 3);
+  assert.equal(a.run('rides[0].roster[0].name'), 'Updated name');
+  assert.equal(a.run('rides[0].roster[0].device'), 'inreach');
+  assert.equal(a.run('rides[0].roster[0].gear'), '');
+  assert.equal(a.run('rides[0].roster[0].relayPhone'), '5551234');
+  assert.equal(a.run('rides[0].roster[1].relayPhone'), '5559876');
+});
+
+test('legacy codes match title and date; distinct ride IDs never match by title', () => {
+  const a = app();
+  a.run("rides = [{ id: 'a', title: 'Ride', date: 'Saturday', roster: [] }]");
+  assert.equal(a.run(`processImportedPayload('R1:{"t":"ride","ti":"Ride","dt":"Saturday","rs":[]}')`), true);
+  assert.equal(a.run('rides.length'), 1);
+  assert.equal(a.run(`processImportedPayload('R1:{"t":"ride","id":"other","ti":"Ride","dt":"Saturday","rs":[]}')`), true);
+  assert.equal(a.run('rides.length'), 2);
+  assert.equal(a.run('activeRideId'), 'other');
+  assert.equal(a.run(`processImportedPayload('R1:{"t":"ride","ti":"New","dt":"Sunday","rs":[]}')`), true);
+  assert.equal(a.run(`processImportedPayload('R1:{"t":"ride","ti":"New","dt":"Sunday","rs":[]}')`), true);
+  assert.equal(a.run('rides.length'), 3);
+});
+
 test('manual rider supports Bluetooth without GMRS and clears the controls', () => {
   const a = app();
   a.run(`document.getElementById('add-r-name').value = 'Rider';

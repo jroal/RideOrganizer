@@ -20,7 +20,9 @@ browser storage automatically receive saved changes, while each tab can keep
 its own selected ride. Different browsers, devices, and private browsing
 sessions do not share data automatically. Use **QR Sync** to share a full ride
 code; send a new code when details change. Importing it creates a separate
-copy rather than updating an earlier import.
+ride when there is no match; otherwise it updates ride details and merges the
+roster while keeping locally saved relay phone numbers. Codes with a ride ID
+match by ID; older codes match by title and date.
 
 Set an **Event Start Date** and **Event Start Time** in Organizer to archive a
 ride 28 elapsed days after its start. The time is interpreted in the saving
