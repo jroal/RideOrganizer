@@ -59,6 +59,25 @@
       margin-bottom: 8px;
     }
 
+    dialog {
+      width: min(94vw, 680px);
+      max-height: 85vh;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+
+    dialog::backdrop { background: rgba(0, 0, 0, 0.75); }
+
+    #import-preview {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font: inherit;
+      text-align: left;
+    }
+
     .brand {
       font-weight: 800;
       font-size: 1.05rem;
@@ -592,6 +611,7 @@
       <h2>Share via QR Code (Zero Internet)</h2>
       <p class="hint">Have riders scan your QR code at the staging area, or copy the compact code below to paste into a group chat.</p>
       <p class="hint">Rides are saved on this browser, not shared automatically between devices. Share a new code after making changes; importing it updates the matching ride and merges its roster.</p>
+      <p class="hint">Full ride codes are signed by the organizer. Compare the fingerprint with riders through a separate trusted channel. Rider cards are not signed.</p>
 
       <div class="actions-row" style="justify-content:center; margin-top:10px;">
         <button class="btn btn-primary btn-sm" onclick="renderQR('ride')">Full Ride + Roster QR</button>
@@ -602,6 +622,7 @@
         <div id="qrcode-canvas"></div>
       </div>
       <div id="qr-caption" class="hint" style="font-weight:700; color:#fff;"></div>
+      <p id="organizer-fingerprint" class="hint" style="overflow-wrap:anywhere;"></p>
 
       <div class="actions-row" style="justify-content:center; margin-top:10px;">
         <button class="btn btn-sm" onclick="copySharePayload()">📋 Copy Share Code Text</button>
@@ -745,11 +766,26 @@
   </button>
 </nav>
 
+<dialog id="import-dialog" aria-labelledby="import-dialog-title">
+  <h2 id="import-dialog-title">Review import</h2>
+  <p id="import-auth" class="hint" style="overflow-wrap:anywhere;"></p>
+  <pre id="import-preview"></pre>
+  <label id="import-trust-label" hidden>
+    <input id="import-trust" type="checkbox" />
+    I compared the complete fingerprint with the organizer through a separate trusted channel.
+  </label>
+  <form method="dialog" class="actions-row">
+    <button class="btn" value="cancel">Cancel</button>
+    <button id="import-confirm" class="btn btn-primary" value="confirm">Import</button>
+  </form>
+</dialog>
+
 <script>
   // Prefixed localStorage keys to isolate from other GitHub Pages PWAs
   const STORAGE_PROFILE_KEY = 'ride_org_v1_profile';
   const STORAGE_RIDES_KEY = 'ride_org_v1_rides';
   const STORAGE_ACTIVE_ID_KEY = 'ride_org_v1_active_ride_id';
+  const SIGNING_DB_NAME = 'ride-organizer-signing-key';
 
   let profile = { name: '', phone: '', device: 'inreach', gear: '' };
   let rides = [];
@@ -757,6 +793,8 @@
   let currentQrMode = 'ride';
   let html5QrCode = null;
   let archiveTimer = null;
+  let qrRenderVersion = 0;
+  let importInProgress = false;
   const dirtyFields = new Set();
 
   // Register Service Worker
@@ -838,9 +876,10 @@
     }
   }
 
-  function resetAppData() {
-    if (!confirm('Delete all saved rides, rosters, relay numbers and your profile on this device? This cannot be undone.')) return;
+  async function resetAppData() {
+    if (!confirm('Delete all saved rides, rosters, relay numbers, your profile and organizer signing key on this device? This cannot be undone.')) return;
     try {
+      await deleteSigningKey();
       localStorage.removeItem(STORAGE_PROFILE_KEY);
       localStorage.removeItem(STORAGE_ACTIVE_ID_KEY);
       localStorage.removeItem(STORAGE_RIDES_KEY);
@@ -850,6 +889,15 @@
       console.error('Could not reset app data:', err);
       showToast('Could not reset app data. Check browser storage and try again.');
     }
+  }
+
+  function deleteSigningKey() {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.deleteDatabase(SIGNING_DB_NAME);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+      request.onblocked = () => reject(new Error('Close other RideOrganizer tabs and try again'));
+    });
   }
 
   document.querySelectorAll('#tab-setup input, #tab-setup select, #tab-setup textarea, #tab-roster [id^="my-"]').forEach((field) => {
@@ -885,7 +933,7 @@
           else field.value = value;
         });
         renderRoster(getActiveRide());
-        renderQR(currentQrMode);
+        if (document.getElementById('tab-qr').classList.contains('active')) renderQR(currentQrMode);
       } else {
         const updatedRides = JSON.parse(localStorage.getItem(STORAGE_RIDES_KEY));
         if (!Array.isArray(updatedRides) || !updatedRides.length) return;
@@ -1021,18 +1069,18 @@
     importRideFromHash();
   }
 
-  function importRideFromHash() {
+  async function importRideFromHash() {
     const prefix = '#ride=';
     if (!window.location.hash.startsWith(prefix)) return;
     const encoded = window.location.hash.slice(prefix.length);
+    history.replaceState(null, '', window.location.pathname + window.location.search);
     try {
       const raw = encoded.length <= 280000 ? decodeShareUrlPayload(encoded) : '';
-      if (raw) processImportedPayload(raw);
+      if (raw) await processImportedPayload(raw);
       else showToast('Invalid ride link');
     } catch (e) {
       showToast('Invalid ride link');
     }
-    history.replaceState(null, '', window.location.pathname + window.location.search);
   }
 
   function saveRides() {
@@ -1051,9 +1099,9 @@
     return Number.isFinite(start) && now - start >= ARCHIVE_DELAY_MS;
   }
 
-  function archiveDueRides() {
+  function archiveDueRides(targetRides = rides) {
     let changed = false;
-    rides.forEach(ride => {
+    targetRides.forEach(ride => {
       if (!ride.archived && !ride.autoArchiveExempt && isRideDueForArchive(ride.startAt)) {
         ride.archived = true;
         changed = true;
@@ -1313,8 +1361,7 @@
     // 3. Roster & Handshake Guide
     renderRoster(ride);
 
-    // 4. QR Code
-    renderQR(currentQrMode);
+    if (document.getElementById('tab-qr').classList.contains('active')) renderQR(currentQrMode);
   }
 
   function saveRideConfig() {
@@ -1549,12 +1596,120 @@
     }
   }
 
-  function renderQR(mode) {
+  function bytesToBase64Url(bytes) {
+    let binary = '';
+    new Uint8Array(bytes).forEach(byte => { binary += String.fromCharCode(byte); });
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function base64UrlToBytes(value) {
+    if (typeof value !== 'string' || !/^[A-Za-z0-9_-]+$/.test(value)) throw new Error('Invalid encoded data');
+    let binary = value.replace(/-/g, '+').replace(/_/g, '/');
+    while (binary.length % 4) binary += '=';
+    return Uint8Array.from(atob(binary), char => char.charCodeAt(0));
+  }
+
+  async function organizerFingerprint(publicKey) {
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', base64UrlToBytes(publicKey)));
+    return Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('').toUpperCase().match(/.{4}/g).join(' ');
+  }
+
+  async function getOrganizerKey() {
+    if (!window.isSecureContext || !window.crypto?.subtle || !window.indexedDB) {
+      throw new Error('Signing requires HTTPS and browser storage');
+    }
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open(SIGNING_DB_NAME, 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('keys');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+      request.onblocked = () => reject(new Error('Organizer key storage is blocked'));
+    });
+    try {
+      const existing = await new Promise((resolve, reject) => {
+        const request = db.transaction('keys').objectStore('keys').get('organizer');
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      if (existing) return existing;
+      const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
+      const generated = {
+        privateKey: pair.privateKey,
+        publicKey: bytesToBase64Url(await crypto.subtle.exportKey('spki', pair.publicKey))
+      };
+      return await new Promise((resolve, reject) => {
+        const transaction = db.transaction('keys', 'readwrite');
+        const store = transaction.objectStore('keys');
+        const request = store.get('organizer');
+        let selected;
+        request.onsuccess = () => {
+          selected = request.result || generated;
+          if (!request.result) store.add(generated, 'organizer');
+        };
+        transaction.oncomplete = () => resolve(selected);
+        transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = () => reject(transaction.error || new Error('Organizer key storage aborted'));
+      });
+    } finally {
+      db.close();
+    }
+  }
+
+  async function signedRidePayload() {
+    const ride = getActiveRide();
+    const payload = buildSharePayload('ride');
+    if (ride.importedUnverified) {
+      throw new Error('This unsigned imported ride cannot be signed. Ask its organizer for a signed code.');
+    }
+    const key = await getOrganizerKey();
+    if (getActiveRide() !== ride || buildSharePayload('ride') !== payload) throw new Error('Ride changed; try sharing again');
+    if (ride.organizerKey && ride.organizerKey !== key.publicKey) {
+      throw new Error('Only this ride’s organizer can sign updates. Share a rider card instead.');
+    }
+    if (!ride.organizerKey) {
+      ride.organizerKey = key.publicKey;
+      try {
+        saveRides();
+      } catch (err) {
+        delete ride.organizerKey;
+        throw err;
+      }
+    }
+    const signature = await crypto.subtle.sign(
+      { name: 'ECDSA', hash: 'SHA-256' }, key.privateKey, new TextEncoder().encode(payload)
+    );
+    if (getActiveRide() !== ride || buildSharePayload('ride') !== payload) throw new Error('Ride changed; try sharing again');
+    return {
+      code: 'R2:' + JSON.stringify({ p: payload, k: key.publicKey, s: bytesToBase64Url(signature) }),
+      fingerprint: await organizerFingerprint(key.publicKey)
+    };
+  }
+
+  async function verifySignedPayload(raw) {
+    const envelope = JSON.parse(raw.slice(3));
+    if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope) ||
+        typeof envelope.p !== 'string' || envelope.p.length > 200000 || !envelope.p.startsWith('R1:') ||
+        typeof envelope.k !== 'string' || envelope.k.length > 160 ||
+        typeof envelope.s !== 'string' || envelope.s.length > 100) throw new Error('Invalid signed code');
+    const publicKey = await crypto.subtle.importKey(
+      'spki', base64UrlToBytes(envelope.k), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']
+    );
+    const valid = await crypto.subtle.verify(
+      { name: 'ECDSA', hash: 'SHA-256' }, publicKey,
+      base64UrlToBytes(envelope.s), new TextEncoder().encode(envelope.p)
+    );
+    if (!valid) throw new Error('Invalid organizer signature');
+    return { payload: envelope.p, publicKey: envelope.k, fingerprint: await organizerFingerprint(envelope.k) };
+  }
+
+  async function renderQR(mode) {
     currentQrMode = mode;
+    const version = ++qrRenderVersion;
     const container = document.getElementById('qrcode-canvas');
     container.innerHTML = '';
-    const payload = buildSharePayload(mode);
     const caption = document.getElementById('qr-caption');
+    const fingerprint = document.getElementById('organizer-fingerprint');
+    fingerprint.textContent = '';
 
     if (mode === 'rider') {
       caption.textContent = profile.name ? `Rider Card: ${profile.name} (${profile.phone})` : 'Save your profile in Roster/SMS first!';
@@ -1563,6 +1718,15 @@
     }
 
     try {
+      if (mode === 'ride' && getActiveRide().organizerKey) {
+        const trustedFingerprint = await organizerFingerprint(getActiveRide().organizerKey);
+        if (version !== qrRenderVersion) return;
+        fingerprint.textContent = `Trusted organizer fingerprint (SHA-256): ${trustedFingerprint}`;
+      }
+      const signed = mode === 'ride' ? await signedRidePayload() : null;
+      if (version !== qrRenderVersion) return;
+      const payload = signed ? signed.code : buildSharePayload('rider');
+      if (signed) fingerprint.textContent = `Organizer fingerprint (SHA-256): ${signed.fingerprint}`;
       new QRCode(container, {
         text: payload,
         width: 230,
@@ -1571,8 +1735,10 @@
         colorLight: '#ffffff',
         correctLevel: QRCode.CorrectLevel.L
       });
-    } catch (e) {
-      container.innerHTML = '<p style="color:#000;font-size:0.8rem;">Payload too large for single QR — use Copy Share Code Text below.</p>';
+    } catch (err) {
+      if (version !== qrRenderVersion) return;
+      console.error('Could not prepare QR code:', err);
+      container.textContent = err.message || 'Could not prepare QR code.';
     }
   }
 
@@ -1591,15 +1757,28 @@
     return new TextDecoder().decode(bytes);
   }
 
-  function copyRideLink() {
-    const encoded = encodeShareUrlPayload(buildSharePayload('ride'));
-    const url = `${window.location.origin}${window.location.pathname}#ride=${encoded}`;
-    navigator.clipboard.writeText(url).then(() => showToast('One-tap ride link copied!'));
+  async function copyRideLink() {
+    try {
+      const signed = await signedRidePayload();
+      const encoded = encodeShareUrlPayload(signed.code);
+      const url = `${window.location.origin}${window.location.pathname}#ride=${encoded}`;
+      await navigator.clipboard.writeText(url);
+      showToast('One-tap ride link copied!');
+    } catch (err) {
+      console.error('Could not copy ride link:', err);
+      showToast(err.message || 'Could not copy ride link');
+    }
   }
 
-  function copySharePayload() {
-    const payload = buildSharePayload(currentQrMode);
-    navigator.clipboard.writeText(payload).then(() => showToast('Share code copied to clipboard!'));
+  async function copySharePayload() {
+    try {
+      const payload = currentQrMode === 'ride' ? (await signedRidePayload()).code : buildSharePayload('rider');
+      await navigator.clipboard.writeText(payload);
+      showToast('Share code copied to clipboard!');
+    } catch (err) {
+      console.error('Could not copy share code:', err);
+      showToast(err.message || 'Could not copy share code');
+    }
   }
 
   function validImportedString(value, maxLength) {
@@ -1645,140 +1824,205 @@
     return '';
   }
 
-  function processImportedPayload(raw) {
-    if (typeof raw !== 'string' || raw.length > 200000 || !raw.trim().startsWith('R1:')) {
-      showToast('Invalid code format');
-      return false;
-    }
-    let data;
-    try {
-      data = JSON.parse(raw.trim().slice(3));
-    } catch (err) {
-      showToast('Failed to parse code');
-      return false;
-    }
-    const validationError = validateImportedPayload(data);
-    if (validationError) {
-      showToast(validationError);
-      return false;
-    }
-
-    const previousRides = rides;
-    const previousActiveRideId = activeRideId;
-    let message;
-    try {
-      rides = JSON.parse(JSON.stringify(rides));
-      if (data.t === 'rider') {
-        const ride = getActiveRide();
-        const phone = normalizePhone(data.p);
-        const idx = ride.roster.findIndex(r => normalizePhone(r.phone) === phone);
-        const entry = {
-          name: data.n,
-          phone: phone,
-          device: data.d || 'inreach',
-          gear: data.g || '',
-          relayPhone: idx >= 0 ? (ride.roster[idx].relayPhone || '') : ''
-        };
-        if (idx >= 0) ride.roster[idx] = entry;
-        else ride.roster.push(entry);
-        if (ride.roster.length > 250) throw new Error('Ride roster exceeds 250 riders');
-        message = `Added rider: ${data.n}`;
-      } else {
-        let ride = data.id
-          ? rides.find(r => r.id === data.id)
-          : rides.find(r => r.title === (data.ti || 'Imported Ride') && (r.date || '') === (data.dt || ''));
-        if (!ride) {
-          let id = data.id || 'ride_' + Date.now();
-          while (rides.some(r => r.id === id)) id += '_';
-          ride = { id, roster: [] };
-          rides.unshift(ride);
-        }
-        if ((ride.startDate || '') !== (data.sd || '') || (ride.startTime || '') !== (data.st || '')) {
-          ride.autoArchiveExempt = false;
-        }
-        Object.assign(ride, {
-          title: data.ti || 'Imported Ride',
-          date: data.dt || '',
-          startDate: data.sd || '',
-          startTime: data.st || '',
-          startAt: data.sa || '',
-          meetingTime: data.mt || '',
-          stagingLocation: data.sl || '',
-          gmrsCh: data.gc || '',
-          gmrsTone: data.gt || '',
-          senaCh: data.sc || '',
-          gpxUrl: (data.gx || '').trim(),
-          cardoUrl: (data.cd || '').trim(),
-          eventUrl: (data.ev || '').trim(),
-          notes: data.nt || ''
-        });
-
-        if (Array.isArray(data.rs)) {
-          data.rs.forEach(r => {
-            const phone = normalizePhone(r.p);
-            const existing = ride.roster.find(member => normalizePhone(member.phone) === phone);
-            if (existing) {
-              if (r.n !== undefined) existing.name = r.n;
-              if (r.d !== undefined) existing.device = r.d;
-              if (r.g !== undefined) existing.gear = r.g;
-            } else {
-              ride.roster.push({
-                name: r.n || '',
-                phone,
-                device: r.d || 'inreach',
-                gear: r.g || '',
-                relayPhone: ''
-              });
-            }
-          });
-        }
-        if (profile.name && profile.phone && !ride.roster.some(r => normalizePhone(r.phone) === normalizePhone(profile.phone))) {
-          ride.roster.push({
-            name: profile.name,
-            phone: profile.phone,
-            device: profile.device,
-            gear: profile.gear,
-            relayPhone: ''
-          });
-        }
-        if (ride.roster.length > 250) throw new Error('Ride roster exceeds 250 riders');
-        activeRideId = ride.id;
-        message = `Loaded ride: ${ride.title} (${ride.roster.length} riders)`;
-      }
-      archiveDueRides();
-      renderRideSelector();
-      renderAll();
-      saveRides();
-    } catch (err) {
-      console.error('Could not import code:', err);
-      rides = previousRides;
-      activeRideId = previousActiveRideId;
-      try {
-        renderRideSelector();
-        renderAll();
-      } catch (renderError) {
-        console.error('Could not restore the previous view:', renderError);
-      }
-      showToast('Could not import code. No ride changes were saved.');
-      return false;
-    }
-    scheduleAutomaticArchives();
-    if (data.t === 'ride') {
-      try {
-        localStorage.setItem(STORAGE_ACTIVE_ID_KEY, activeRideId);
-      } catch (err) {
-        console.error('Could not save active ride selection:', err);
-        showToast('Ride imported, but its selection could not be saved.');
-        return true;
-      }
-    }
-    showToast(message);
-    return true;
+  function matchingImportedRide(data, sourceRides) {
+    if (data.t === 'rider') return sourceRides.find(r => r.id === activeRideId) || sourceRides[0];
+    return data.id
+      ? sourceRides.find(r => r.id === data.id)
+      : sourceRides.find(r => r.title === (data.ti || 'Imported Ride') && (r.date || '') === (data.dt || ''));
   }
 
-  function importFromText() {
+  function prepareImportedRide(data, signed) {
+    const nextRides = JSON.parse(JSON.stringify(rides));
+    let ride = matchingImportedRide(data, nextRides);
+    const before = ride ? JSON.parse(JSON.stringify(ride)) : null;
+    if (data.t === 'rider') {
+      const phone = normalizePhone(data.p);
+      const idx = ride.roster.findIndex(r => normalizePhone(r.phone) === phone);
+      const entry = {
+        name: data.n, phone, device: data.d || 'inreach', gear: data.g || '',
+        relayPhone: idx >= 0 ? (ride.roster[idx].relayPhone || '') : ''
+      };
+      if (idx >= 0) ride.roster[idx] = entry;
+      else ride.roster.push(entry);
+    } else {
+      if (!ride) {
+        let id = data.id || 'ride_' + Date.now();
+        while (nextRides.some(r => r.id === id)) id += '_';
+        ride = { id, roster: [] };
+        nextRides.unshift(ride);
+      }
+      if ((ride.startDate || '') !== (data.sd || '') || (ride.startTime || '') !== (data.st || '')) {
+        ride.autoArchiveExempt = false;
+      }
+      Object.assign(ride, {
+        title: data.ti || 'Imported Ride', date: data.dt || '', startDate: data.sd || '',
+        startTime: data.st || '', startAt: data.sa || '', meetingTime: data.mt || '',
+        stagingLocation: data.sl || '', gmrsCh: data.gc || '', gmrsTone: data.gt || '',
+        senaCh: data.sc || '', gpxUrl: (data.gx || '').trim(), cardoUrl: (data.cd || '').trim(),
+        eventUrl: (data.ev || '').trim(), notes: data.nt || ''
+      });
+      if (signed) {
+        ride.organizerKey = signed.publicKey;
+        delete ride.importedUnverified;
+      } else {
+        ride.importedUnverified = true;
+      }
+      if (Array.isArray(data.rs)) {
+        data.rs.forEach(r => {
+          const phone = normalizePhone(r.p);
+          const existing = ride.roster.find(member => normalizePhone(member.phone) === phone);
+          if (existing) {
+            if (r.n !== undefined) existing.name = r.n;
+            if (r.d !== undefined) existing.device = r.d;
+            if (r.g !== undefined) existing.gear = r.g;
+          } else {
+            ride.roster.push({ name: r.n || '', phone, device: r.d || 'inreach', gear: r.g || '', relayPhone: '' });
+          }
+        });
+      }
+      if (profile.name && profile.phone && !ride.roster.some(r => normalizePhone(r.phone) === normalizePhone(profile.phone))) {
+        ride.roster.push({
+          name: profile.name, phone: profile.phone, device: profile.device, gear: profile.gear, relayPhone: ''
+        });
+      }
+    }
+    if (ride.roster.length > 250) throw new Error('Ride roster exceeds 250 riders');
+    archiveDueRides([ride]);
+    return { nextRides, ride, before, isNew: !before };
+  }
+
+  function describeImport(candidate, data) {
+    const { ride, before, isNew } = candidate;
+    const lines = [
+      data.t === 'rider' ? `Update roster for: ${ride.title || 'Untitled Ride'}` :
+        `${isNew ? 'New ride' : 'Update ride'}: ${ride.title || 'Untitled Ride'}`,
+      `Ride ID: ${ride.id}`,
+      ride.id !== activeRideId ? 'The active ride will change to this ride.' : 'The active ride will not change.',
+      ''
+    ];
+    const fields = {
+      title: 'Title', date: 'Date and staging notes', startDate: 'Start date', startTime: 'Start time',
+      startAt: 'Start instant', meetingTime: 'Meeting time', stagingLocation: 'Staging location',
+      gmrsCh: 'GMRS channel', gmrsTone: 'GMRS tone', senaCh: 'Sena channel',
+      gpxUrl: 'GPX link', cardoUrl: 'Cardo link', eventUrl: 'Event link', notes: 'Trail notes',
+      archived: 'Archived', autoArchiveExempt: 'Automatic archive exemption'
+    };
+    for (const [field, label] of Object.entries(fields)) {
+      const oldValue = before?.[field] ?? (field === 'archived' || field === 'autoArchiveExempt' ? false : '');
+      const newValue = ride[field] ?? (field === 'archived' || field === 'autoArchiveExempt' ? false : '');
+      if ((isNew && newValue !== '' && newValue !== false) || (!isNew && oldValue !== newValue)) {
+        lines.push(`${label}: ${isNew ? JSON.stringify(newValue) : `${JSON.stringify(oldValue)} -> ${JSON.stringify(newValue)}`}`);
+      }
+    }
+    const oldRoster = before?.roster || [];
+    ride.roster.forEach((member, index) => {
+      const old = oldRoster[index];
+      const fields = ['name', 'phone', 'device', 'gear'];
+      if (!old) {
+        lines.push(`Add rider: ${fields.map(field => `${field}=${JSON.stringify(member[field] || '')}`).join(', ')}`);
+      } else {
+        const changes = fields.filter(field => (old[field] || '') !== (member[field] || ''));
+        if (changes.length) {
+          lines.push(`Rider ${JSON.stringify(old.phone || '')}: ${changes.map(field =>
+            `${field} ${JSON.stringify(old[field] || '')} -> ${JSON.stringify(member[field] || '')}`).join(', ')}`);
+        }
+      }
+    });
+    if (lines[lines.length - 1] === '') lines.push('No ride or roster fields will change.');
+    return lines.join('\n');
+  }
+
+  function confirmImport(candidate, data, signed, needsTrust) {
+    const dialog = document.getElementById('import-dialog');
+    const trust = document.getElementById('import-trust');
+    const confirmButton = document.getElementById('import-confirm');
+    document.getElementById('import-preview').textContent = describeImport(candidate, data);
+    document.getElementById('import-auth').textContent = data.t === 'rider'
+      ? 'Unsigned rider card: the rider’s identity and phone number are not verified.'
+      : signed
+        ? `${needsTrust ? 'Unverified organizer key' : 'Signed by the trusted organizer key'} (SHA-256): ${signed.fingerprint}. Signatures do not prove this is the latest update or verify individual riders.`
+        : 'Unsigned ride: the organizer and all ride details are unverified.';
+    document.getElementById('import-trust-label').hidden = !needsTrust;
+    trust.checked = false;
+    confirmButton.disabled = needsTrust;
+    trust.onchange = () => { confirmButton.disabled = needsTrust && !trust.checked; };
+    return new Promise(resolve => {
+      dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm' && (!needsTrust || trust.checked)), { once: true });
+      dialog.returnValue = 'cancel';
+      dialog.showModal();
+    });
+  }
+
+  async function processImportedPayload(raw) {
+    if (importInProgress) {
+      showToast('Finish reviewing the current import first');
+      return false;
+    }
+    importInProgress = true;
+    try {
+      if (typeof raw !== 'string' || raw.length > 210000) throw new Error('Invalid code format');
+      raw = raw.trim();
+      const signed = raw.startsWith('R2:') ? await verifySignedPayload(raw) : null;
+      const payload = signed ? signed.payload : raw;
+      if (!payload.startsWith('R1:') || payload.length > 200000) throw new Error('Invalid code format');
+      const data = JSON.parse(payload.slice(3));
+      const validationError = validateImportedPayload(data);
+      if (validationError) throw new Error(validationError);
+      if (signed && (data.t !== 'ride' || !data.id)) throw new Error('Signed rides must include a ride ID');
+      const existing = matchingImportedRide(data, rides);
+      if (data.t === 'ride' && existing?.organizerKey && (!signed || existing.organizerKey !== signed.publicKey)) {
+        throw new Error('Update rejected: it is not signed by the trusted organizer');
+      }
+      const stateSnapshot = JSON.stringify([rides, activeRideId, profile]);
+      const candidate = prepareImportedRide(data, signed);
+      const needsTrust = !!signed && !existing?.organizerKey;
+      if (!await confirmImport(candidate, data, signed, needsTrust)) return false;
+      if (stateSnapshot !== JSON.stringify([rides, activeRideId, profile])) {
+        throw new Error('Ride data changed while reviewing; import again');
+      }
+      const previousRides = rides;
+      const previousActiveRideId = activeRideId;
+      try {
+        rides = candidate.nextRides;
+        activeRideId = candidate.ride.id;
+        renderRideSelector();
+        renderAll();
+        saveRides();
+      } catch (err) {
+        rides = previousRides;
+        activeRideId = previousActiveRideId;
+        try {
+          renderRideSelector();
+          renderAll();
+        } catch (renderError) {
+          console.error('Could not restore the previous view:', renderError);
+        }
+        throw err;
+      }
+      scheduleAutomaticArchives();
+      if (data.t === 'ride') {
+        try {
+          localStorage.setItem(STORAGE_ACTIVE_ID_KEY, activeRideId);
+        } catch (err) {
+          console.error('Could not save active ride selection:', err);
+          showToast('Ride imported, but its selection could not be saved.');
+          return true;
+        }
+      }
+      showToast(data.t === 'rider' ? `Added rider: ${data.n}` : `Loaded ride: ${candidate.ride.title}`);
+      return true;
+    } catch (err) {
+      console.error('Could not import code:', err);
+      showToast(err.message || 'Could not import code');
+      return false;
+    } finally {
+      importInProgress = false;
+    }
+  }
+
+  async function importFromText() {
     const val = document.getElementById('import-text').value;
-    if (processImportedPayload(val)) {
+    if (await processImportedPayload(val)) {
       document.getElementById('import-text').value = '';
       switchTab('tab-hub', document.querySelector('[data-tab="tab-hub"]'));
     }
@@ -1794,9 +2038,10 @@
     html5QrCode.start(
       { facingMode: 'environment' },
       { fps: 10, qrbox: { width: 220, height: 220 } },
-      (decodedText) => {
-        if (processImportedPayload(decodedText)) {
-          stopQrScanner();
+      async (decodedText) => {
+        if (importInProgress) return;
+        stopQrScanner();
+        if (await processImportedPayload(decodedText)) {
           switchTab('tab-roster', document.querySelector('[data-tab="tab-roster"]'));
         }
       },
@@ -1840,6 +2085,8 @@
     document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
     document.getElementById(tabId).classList.add('active');
     if (btnEl) btnEl.classList.add('active');
+    if (tabId === 'tab-qr') renderQR(currentQrMode);
+    else qrRenderVersion++;
   }
 
   updateNetworkBadge();

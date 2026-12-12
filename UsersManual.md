@@ -35,15 +35,19 @@ Open the RideOrganizer link (`https://jroal.github.io/RideOrganizer/`) while you
 
 ## Part 2: Loading a Ride Before You Head Out
 
-Your Ride Organizer will share the ride details before the trip using either a **One-Tap Ride Link** or a **Share Code** (`R1:...`).
+Your Ride Organizer will share the ride details before the trip using either a **One-Tap Ride Link** or a signed **Share Code** (`R2:...`).
 
 Ride links must use HTTPS and cannot contain embedded credentials. HTTPS does not guarantee a link is safe: check the destination displayed below each button and trust the organizer before opening a link or downloading a file. Links can redirect to other sites. Older rides with unsafe links must be edited before those links can be used.
 
 * **Using a One-Tap Ride Link:** Tap the link your organizer posted (open it in Chrome or Safari). The app will automatically load the ride's route, radio channels, and roster.
-* **Using a Share Code (`R1:...`):**
+* **Using a Share Code (`R2:...`):**
   1. Copy the text code your organizer posted in the group chat.
   2. Open **RideOrganizer** → tap **QR Sync** at the bottom.
   3. Paste the text into the **Or Paste Shared Ride / Rider Code Text** box and tap **Import Code**.
+
+Review the proposed ride and roster changes before choosing **Import**. For a new signed ride, compare the entire organizer fingerprint with the organizer through a separate trusted channel before checking the verification box. Later updates must be signed by that same organizer key. Unsigned older rides and rider cards are not authenticated; a signed code also does not prove individual rider identities or that it is the latest update.
+
+Organizers can find their fingerprint in **QR Sync**. The private signing key stays on the organizing device. Other riders should share rider cards rather than full-ride updates. Resetting app data or clearing browser storage deletes the key; if it is lost, create a new ride and have riders verify the new fingerprint.
 
 ### Download the Route & Join Helmet Intercoms (While Still Online)
 Tap the **Ride Hub** tab at the bottom to get your bike and helmet ready before losing cell service:
@@ -133,6 +137,6 @@ Once you leave cell coverage, **RideOrganizer** works completely offline:
 * **"I updated my ride or scanned a new QR code, and it looks outdated."**
   While you have internet, open the app URL in Chrome/Safari, refresh the page once, and close/reopen the app so it downloads the latest version.
 * **"The app won't open because of saved data."**
-  Close other RideOrganizer tabs, then tap **Reset app data** at the top and confirm. This permanently deletes saved rides, rosters, relay numbers, and your profile on this device. It works offline and does not clear the app cache.
+  Close other RideOrganizer tabs, then tap **Reset app data** at the top and confirm. This permanently deletes saved rides, rosters, relay numbers, your profile, and your organizer signing key on this device. It works offline and does not clear the app cache.
 * **"Can I delete old rides after the trip?"**
   Yes. Select the old ride from the dropdown menu at the top of the screen, tap the **Organizer** tab at the bottom, and tap **Delete This Ride**. Your personal profile stays saved.

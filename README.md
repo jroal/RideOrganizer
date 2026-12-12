@@ -24,6 +24,22 @@ ride when there is no match; otherwise it updates ride details and merges the
 roster while keeping locally saved relay phone numbers. Codes with a ride ID
 match by ID; older codes match by title and date.
 
+Every import shows the fields and roster entries that would change and requires
+confirmation. Full ride codes (`R2:`) are signed with a device-local ECDSA
+organizer key. Before accepting a new organizer key, compare its complete
+SHA-256 fingerprint with the organizer through a separate trusted channel.
+Updates to a verified ride must use that same key. Unsigned legacy rides and
+rider cards are unverified; rider cards can still change matching roster
+entries after confirmation. A signature does not verify individual riders or
+prove that a code is the latest version, so inspect changes even for signed
+codes. HTTPS and browser storage are required for signing and verification.
+
+The organizer's private key stays in this browser's storage and is not included
+in shared codes. Only that device can sign updates; other riders should share
+rider cards instead. Resetting app data, clearing browser storage, or losing
+the device permanently deletes the key. After key loss, the organizer must
+create a new ride and have riders independently verify its new fingerprint.
+
 Set an **Event Start Date** and **Event Start Time** in Organizer to archive a
 ride 28 elapsed days after its start. The time is interpreted in the saving
 device's time zone, and full ride codes carry the exact start instant to other
@@ -44,7 +60,7 @@ a shared online service.
 
 If saved data prevents the app from opening, **Reset app data** is available in
 the header, including offline. After confirmation it deletes this app's local
-rides, rosters, relay numbers and profile, then reloads; it does not clear
+rides, rosters, relay numbers, profile and organizer key, then reloads; it does not clear
 other apps' storage or the offline app cache. Close other app tabs before
 resetting to avoid restoring old data.
 
