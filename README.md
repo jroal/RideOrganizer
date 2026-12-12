@@ -37,17 +37,6 @@ The app also checks for a newer page when opened online and falls back to its
 cached page when offline. Automatic cross-device synchronization would require
 a shared online service.
 
-## PWA files
-
-- `index.html` contains the app.
-- `manifest.json` provides install metadata.
-- `sw.js` caches the app shell and dependencies for offline use.
-
-To add Gemini-generated content, update `index.html` and any assets it uses.
-Update `sw.js`'s `ASSETS_TO_CACHE` list and cache name when changing the files
-that should be available offline. Do not cache private event or contact data
-without implementing appropriate storage and synchronization.
-
 ## Disclaimer & Limitation of Liability
 
 **1. Assumption of Risk (Motorized & Off-Road Riding)**
@@ -80,3 +69,14 @@ npm start
 
 Or run `python3 -m http.server 8000` and open <http://localhost:8000/>. Serve the
 app from localhost or HTTPS for the service worker and installation to work.
+
+## PWA files
+
+- `index.html` contains the app.
+- `manifest.json` provides install metadata.
+- `sw.js` caches the app shell and dependencies for offline use.
+
+To add Gemini-generated content, update `index.html` and any assets it uses.
+Update `sw.js`'s `ASSETS_TO_CACHE` list and cache name when changing the files
+that should be available offline. Do not cache private event or contact data
+without implementing appropriate storage and synchronization.
