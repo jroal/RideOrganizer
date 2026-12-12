@@ -581,7 +581,7 @@
     <div class="card center">
       <h2>Share via QR Code (Zero Internet)</h2>
       <p class="hint">Have riders scan your QR code at the staging area, or copy the compact code below to paste into a group chat.</p>
-      <p class="hint">Rides are saved on this browser, not shared automatically between devices. Share a new code after making changes; importing a ride creates a separate copy.</p>
+      <p class="hint">Rides are saved on this browser, not shared automatically between devices. Share a new code after making changes; importing it updates the matching ride and merges its roster.</p>
 
       <div class="actions-row" style="justify-content:center; margin-top:10px;">
         <button class="btn btn-primary btn-sm" onclick="renderQR('ride')">Full Ride + Roster QR</button>
@@ -1479,6 +1479,7 @@
       }));
       const pkg = {
         t: 'ride',
+        id: ride.id,
         ti: ride.title,
         dt: ride.date,
         sd: ride.startDate || '',
@@ -1558,30 +1559,19 @@
         showToast(`Added rider: ${data.n}`);
         return true;
       } else if (data.t === 'ride') {
-        const importedRoster = Array.isArray(data.rs) ? data.rs.map(r => ({
-          name: r.n,
-          phone: normalizePhone(r.p),
-          device: r.d || 'inreach',
-          gear: r.g || '',
-          relayPhone: ''
-        })) : [];
-
-        // Ensure current user stays in roster if profile exists
-        if (profile.name && profile.phone) {
-          const selfIdx = importedRoster.findIndex(r => normalizePhone(r.phone) === normalizePhone(profile.phone));
-          if (selfIdx < 0) {
-            importedRoster.push({
-              name: profile.name,
-              phone: profile.phone,
-              device: profile.device,
-              gear: profile.gear,
-              relayPhone: ''
-            });
-          }
+        let ride = data.id
+          ? rides.find(r => r.id === data.id)
+          : rides.find(r => r.title === (data.ti || 'Imported Ride') && (r.date || '') === (data.dt || ''));
+        if (!ride) {
+          let id = data.id || 'ride_' + Date.now();
+          while (rides.some(r => r.id === id)) id += '_';
+          ride = { id, roster: [] };
+          rides.unshift(ride);
         }
-
-        const newRide = {
-          id: 'ride_' + Date.now(),
+        if ((ride.startDate || '') !== (data.sd || '') || (ride.startTime || '') !== (data.st || '')) {
+          ride.autoArchiveExempt = false;
+        }
+        Object.assign(ride, {
           title: data.ti || 'Imported Ride',
           date: data.dt || '',
           startDate: data.sd || '',
@@ -1595,18 +1585,46 @@
           gpxUrl: data.gx || '',
           cardoUrl: data.cd || '',
           eventUrl: data.ev || '',
-          notes: data.nt || '',
-          roster: importedRoster
-        };
-        rides.unshift(newRide);
-        activeRideId = newRide.id;
+          notes: data.nt || ''
+        });
+
+        if (Array.isArray(data.rs)) {
+          data.rs.forEach(r => {
+            const phone = normalizePhone(r.p);
+            const existing = ride.roster.find(member => normalizePhone(member.phone) === phone);
+            if (existing) {
+              if (r.n !== undefined) existing.name = r.n;
+              if (r.d !== undefined) existing.device = r.d;
+              if (r.g !== undefined) existing.gear = r.g;
+            } else {
+              ride.roster.push({
+                name: r.n,
+                phone,
+                device: r.d || 'inreach',
+                gear: r.g || '',
+                relayPhone: ''
+              });
+            }
+          });
+        }
+        if (profile.name && profile.phone && !ride.roster.some(r => normalizePhone(r.phone) === normalizePhone(profile.phone))) {
+          ride.roster.push({
+            name: profile.name,
+            phone: profile.phone,
+            device: profile.device,
+            gear: profile.gear,
+            relayPhone: ''
+          });
+        }
+
+        activeRideId = ride.id;
         localStorage.setItem(STORAGE_ACTIVE_ID_KEY, activeRideId);
         archiveDueRides();
         saveRides();
         scheduleAutomaticArchives();
         renderRideSelector();
         renderAll();
-        showToast(`Loaded ride: ${newRide.title}`);
+        showToast(`Loaded ride: ${ride.title} (${ride.roster.length} riders)`);
         return true;
       }
     } catch (e) {

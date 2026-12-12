@@ -81,6 +81,16 @@ test('saving and sharing start fields preserves the exact instant on import', ()
   assert.equal(a.run('rides[0].startAt'), start);
 });
 
+test('importing a changed start clears the local automatic-archive exemption', () => {
+  const a = app();
+  a.run(`rides = [{ id: 'a', title: 'Ride', startDate: '2000-01-01', startTime: '12:00',
+    startAt: '2000-01-01T12:00:00.000Z', autoArchiveExempt: true, roster: [] }]; activeRideId = 'a'`);
+  assert.equal(a.run(`processImportedPayload('R1:{"t":"ride","id":"a","ti":"Ride","sd":"2000-01-02","st":"12:00","sa":"2000-01-02T12:00:00.000Z","rs":[]}')`), true);
+  assert.equal(a.run('rides.length'), 1);
+  assert.equal(a.run('rides[0].autoArchiveExempt'), false);
+  assert.equal(a.run('rides[0].archived'), true);
+});
+
 test('an incomplete start does not automatically archive', () => {
   const a = app();
   a.run("rides = [{ id: 'a', title: 'Ride', roster: [] }]; activeRideId = 'a'");
