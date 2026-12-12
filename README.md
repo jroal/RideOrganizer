@@ -21,6 +21,21 @@ preview; opening the preview shares the location with Google and requires an
 internet connection. The details are saved on the device and included in full
 ride share codes. The meeting time is the local time at the staging area.
 
+## Keeping rides and the app up to date
+
+Rides and profiles are stored locally in the browser. Tabs using the same
+browser storage automatically receive saved changes, while each tab can keep
+its own selected ride. Different browsers, devices, and private browsing
+sessions do not share data automatically. Use **QR Sync** to share a full ride
+code; send a new code when details change. Importing it creates a separate
+copy rather than updating an earlier import.
+
+Use **Clear cache & reload** while online to fetch the latest app files. It
+does not delete saved rides or profiles, but unsaved form edits will be lost.
+The app also checks for a newer page when opened online and falls back to its
+cached page when offline. Automatic cross-device synchronization would require
+a shared online service.
+
 ## PWA files
 
 - `index.html` contains the app.
