@@ -27,6 +27,13 @@ ride share codes. The meeting time is the local time at the staging area.
 - `manifest.json` provides install metadata.
 - `sw.js` caches the app shell and dependencies for offline use.
 
+When online, the app checks for a newer page; offline it uses the saved app
+shell. QR libraries are cached after they load successfully. If an update is
+installed while the app is open, use the refresh prompt after saving edits.
+If an older installed version does not show recent changes, reconnect to the
+internet and close and reopen or refresh the app. Do not clear site data:
+rides and rider profiles are stored on the device.
+
 To add Gemini-generated content, update `index.html` and any assets it uses.
 Update `sw.js`'s `ASSETS_TO_CACHE` list and cache name when changing the files
 that should be available offline. Do not cache private event or contact data

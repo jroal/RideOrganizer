@@ -424,6 +424,11 @@
   </div>
 </header>
 
+<div id="update-notice" class="notice" style="display:none; margin:10px auto; max-width:652px;">
+  A new version is available.
+  <button class="btn btn-sm" onclick="window.location.reload()">Refresh app</button>
+</div>
+
 <main class="container">
 
   <!-- TAB 1: RIDE HUB -->
@@ -701,8 +706,13 @@
 
   // Register Service Worker
   if ('serviceWorker' in navigator) {
+    let hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController) document.getElementById('update-notice').style.display = 'block';
+      hadController = true;
+    });
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch((err) => {
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch((err) => {
         console.warn('SW registration failed:', err);
       });
     });
