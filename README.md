@@ -31,7 +31,7 @@ code; send a new code when details change. Importing it creates a separate
 copy rather than updating an earlier import.
 
 Set an **Event Start Date** and **Event Start Time** in Organizer to archive a
-ride 14 elapsed days after its start. The time is interpreted in the saving
+ride 28 elapsed days after its start. The time is interpreted in the saving
 device's time zone, and full ride codes carry the exact start instant to other
 devices. Archiving is checked when the app is opened or in use, including
 offline. Rides without both fields remain active; the existing free-text date

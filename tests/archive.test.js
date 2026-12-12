@@ -39,10 +39,12 @@ function app() {
   return { run: code => vm.runInContext(code, context), elements, storage };
 }
 
-test('archives at exactly 14 elapsed days, not earlier', () => {
+test('archives at exactly 28 elapsed days, not earlier', () => {
   const a = app();
   assert.equal(a.run("isRideDueForArchive('2026-03-01T12:30:00.000Z', Date.parse('2026-03-15T12:29:59.999Z'))"), false);
-  assert.equal(a.run("isRideDueForArchive('2026-03-01T12:30:00.000Z', Date.parse('2026-03-15T12:30:00.000Z'))"), true);
+  assert.equal(a.run("isRideDueForArchive('2026-03-01T12:30:00.000Z', Date.parse('2026-03-15T12:30:00.000Z'))"), false);
+  assert.equal(a.run("isRideDueForArchive('2026-03-01T12:30:00.000Z', Date.parse('2026-03-29T12:29:59.999Z'))"), false);
+  assert.equal(a.run("isRideDueForArchive('2026-03-01T12:30:00.000Z', Date.parse('2026-03-29T12:30:00.000Z'))"), true);
   assert.equal(a.run("isRideDueForArchive('', Date.now())"), false);
   assert.equal(a.run("isRideDueForArchive('not a date', Date.now())"), false);
 });
