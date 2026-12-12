@@ -434,6 +434,8 @@
     <div class="card">
       <h2 id="hub-ride-title">No Ride Selected</h2>
       <p id="hub-ride-date" class="hint" style="margin-bottom:12px;"></p>
+      <p id="hub-start-date" class="hint" hidden></p>
+      <p id="hub-archive-status" class="hint" hidden>Archived ride</p>
 
       <div class="radio-box" style="margin-bottom:12px;">
         <div class="label">Meeting Time at Staging Area</div>
@@ -603,6 +605,15 @@
         <input type="text" id="edit-date" placeholder="e.g., Sat Dec 19 • 8:00 AM Staging" />
       </div>
       <div class="field">
+        <label for="edit-start-date">Event Start Date</label>
+        <input type="date" id="edit-start-date" />
+      </div>
+      <div class="field">
+        <label for="edit-start-time">Event Start Time</label>
+        <input type="time" id="edit-start-time" />
+        <p class="hint">Set both fields to archive 14 days after the start. The date and time use this device's time zone when saved; the instant is included in ride codes. Leave either blank for manual archiving.</p>
+      </div>
+      <div class="field">
         <label for="edit-meeting-time">Meeting Time at Staging Area</label>
         <input type="time" id="edit-meeting-time" />
       </div>
@@ -665,6 +676,7 @@
 
       <button class="btn btn-primary btn-block" onclick="saveRideConfig()">Save Ride Details</button>
       <div style="margin-top:12px;">
+        <button id="archive-ride-btn" class="btn btn-sm btn-block" onclick="toggleArchiveRide()">Archive This Ride</button>
         <button class="btn btn-danger btn-sm btn-block" onclick="deleteCurrentRide()">Delete This Ride</button>
       </div>
     </div>
@@ -702,6 +714,7 @@
   let activeRideId = null;
   let currentQrMode = 'ride';
   let html5QrCode = null;
+  let archiveTimer = null;
   const dirtyFields = new Set();
 
   // Register Service Worker
@@ -829,6 +842,7 @@
           activeRideId = updatedRides[0].id;
         }
         rides = updatedRides;
+        scheduleAutomaticArchives();
         renderRideSelector();
         renderAll();
         drafts.forEach(({ value, text }, id) => {
@@ -905,12 +919,14 @@
       saveRides();
     }
 
+    if (archiveDueRides()) saveRides();
     const savedActive = localStorage.getItem(STORAGE_ACTIVE_ID_KEY);
     activeRideId = rides.some(r => r.id === savedActive) ? savedActive : rides[0].id;
 
     populateProfileForm();
     renderRideSelector();
     renderAll();
+    scheduleAutomaticArchives();
   }
 
   function saveRides() {
@@ -919,6 +935,66 @@
 
   function getActiveRide() {
     return rides.find(r => r.id === activeRideId) || rides[0];
+  }
+
+  const ARCHIVE_DELAY_MS = 14 * 24 * 60 * 60 * 1000;
+
+  function isRideDueForArchive(startAt, now = Date.now()) {
+    if (typeof startAt !== 'string' || !startAt) return false;
+    const start = Date.parse(startAt);
+    return Number.isFinite(start) && now - start >= ARCHIVE_DELAY_MS;
+  }
+
+  function archiveDueRides() {
+    let changed = false;
+    rides.forEach(ride => {
+      if (!ride.archived && !ride.autoArchiveExempt && isRideDueForArchive(ride.startAt)) {
+        ride.archived = true;
+        changed = true;
+      }
+    });
+    return changed;
+  }
+
+  function refreshAutomaticArchives() {
+    if (archiveDueRides()) {
+      saveRides();
+      renderRideSelector();
+      renderArchiveStatus();
+      showToast('Past rides archived');
+    }
+    scheduleAutomaticArchives();
+  }
+
+  function scheduleAutomaticArchives() {
+    clearTimeout(archiveTimer);
+    const deadlines = rides.filter(ride => !ride.archived && !ride.autoArchiveExempt && ride.startAt)
+      .map(ride => Date.parse(ride.startAt) + ARCHIVE_DELAY_MS)
+      .filter(Number.isFinite);
+    if (deadlines.length) {
+      const delay = Math.max(0, Math.min(...deadlines) - Date.now());
+      archiveTimer = setTimeout(refreshAutomaticArchives, Math.min(delay, 2147483647));
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refreshAutomaticArchives();
+  });
+  function renderArchiveStatus() {
+    const archived = !!getActiveRide().archived;
+    document.getElementById('hub-archive-status').hidden = !archived;
+    document.getElementById('archive-ride-btn').textContent = archived ? 'Restore This Ride' : 'Archive This Ride';
+  }
+
+  function toggleArchiveRide() {
+    const ride = getActiveRide();
+    ride.archived = !ride.archived;
+    ride.autoArchiveExempt = !ride.archived && isRideDueForArchive(ride.startAt);
+    saveRides();
+    scheduleAutomaticArchives();
+    renderRideSelector();
+    renderArchiveStatus();
+    showToast(ride.archived ? 'Ride archived' : 'Ride restored');
   }
 
   function populateProfileForm() {
@@ -964,12 +1040,19 @@
   function renderRideSelector() {
     const sel = document.getElementById('active-ride-select');
     sel.innerHTML = '';
-    rides.forEach(r => {
-      const opt = document.createElement('option');
-      opt.value = r.id;
-      opt.textContent = r.title || 'Untitled Ride';
-      if (r.id === activeRideId) opt.selected = true;
-      sel.appendChild(opt);
+    [false, true].forEach(archived => {
+      const groupRides = rides.filter(r => !!r.archived === archived);
+      if (!groupRides.length) return;
+      const group = document.createElement('optgroup');
+      group.label = archived ? 'Archived rides' : 'Active rides';
+      groupRides.forEach(r => {
+        const opt = document.createElement('option');
+        opt.value = r.id;
+        opt.textContent = r.title || 'Untitled Ride';
+        if (r.id === activeRideId) opt.selected = true;
+        group.appendChild(opt);
+      });
+      sel.appendChild(group);
     });
     sel.onchange = () => {
       if ([...dirtyFields].some(id => id.startsWith('edit-')) && !confirm('Discard unsaved ride details?')) {
@@ -1038,6 +1121,10 @@
     // 1. Hub Tab
     document.getElementById('hub-ride-title').textContent = ride.title || 'Untitled Ride';
     document.getElementById('hub-ride-date').textContent = ride.date || 'No date/staging notes set';
+    const startDate = document.getElementById('hub-start-date');
+    startDate.hidden = !ride.startAt;
+    startDate.textContent = ride.startAt ? `Event starts: ${new Date(ride.startAt).toLocaleString()}` : '';
+    renderArchiveStatus();
     const meetingTime = ride.meetingTime || '';
     document.getElementById('hub-meeting-time').textContent = meetingTime
       ? new Date(2000, 0, 1, ...meetingTime.split(':').map(Number)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
@@ -1100,6 +1187,8 @@
     // 2. Organizer Form
     document.getElementById('edit-title').value = ride.title || '';
     document.getElementById('edit-date').value = ride.date || '';
+    document.getElementById('edit-start-date').value = ride.startDate || '';
+    document.getElementById('edit-start-time').value = ride.startTime || '';
     document.getElementById('edit-meeting-time').value = ride.meetingTime || '';
     document.getElementById('edit-staging-location').value = ride.stagingLocation || '';
     const gmrsChannel = document.getElementById('edit-gmrs-ch');
@@ -1132,8 +1221,31 @@
 
   function saveRideConfig() {
     const ride = getActiveRide();
+    const startDate = document.getElementById('edit-start-date').value;
+    const startTime = document.getElementById('edit-start-time').value;
+    const startChanged = startDate !== (ride.startDate || '') || startTime !== (ride.startTime || '');
+    let startAt = ride.startAt || '';
+    if (startChanged) {
+      startAt = '';
+      if (startDate && startTime) {
+        const start = new Date(`${startDate}T${startTime}`);
+        const localDate = Number.isFinite(start.getTime()) &&
+          `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
+        const localTime = Number.isFinite(start.getTime()) &&
+          `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`;
+        if (localDate !== startDate || localTime !== startTime) {
+          showToast('Invalid start date or time in this time zone');
+          return;
+        }
+        startAt = start.toISOString();
+      }
+    }
     ride.title = document.getElementById('edit-title').value.trim() || 'Untitled Ride';
     ride.date = document.getElementById('edit-date').value.trim();
+    if (startChanged) ride.autoArchiveExempt = false;
+    ride.startDate = startDate;
+    ride.startTime = startTime;
+    ride.startAt = startAt;
     ride.meetingTime = document.getElementById('edit-meeting-time').value;
     ride.stagingLocation = document.getElementById('edit-staging-location').value.trim();
     const gmrsChannel = document.getElementById('edit-gmrs-ch');
@@ -1144,7 +1256,9 @@
     ride.eventUrl = document.getElementById('edit-event').value.trim();
     ride.notes = document.getElementById('edit-notes').value.trim();
 
+    archiveDueRides();
     saveRides();
+    scheduleAutomaticArchives();
     clearDraftFields('edit-');
     renderRideSelector();
     renderAll();
@@ -1313,6 +1427,9 @@
         t: 'ride',
         ti: ride.title,
         dt: ride.date,
+        sd: ride.startDate || '',
+        st: ride.startTime || '',
+        sa: ride.startAt || '',
         mt: ride.meetingTime || '',
         sl: ride.stagingLocation || '',
         gc: ride.gmrsCh,
@@ -1412,6 +1529,9 @@
           id: 'ride_' + Date.now(),
           title: data.ti || 'Imported Ride',
           date: data.dt || '',
+          startDate: data.sd || '',
+          startTime: data.st || '',
+          startAt: data.sa || '',
           meetingTime: data.mt || '',
           stagingLocation: data.sl || '',
           gmrsCh: data.gc || '',
@@ -1425,7 +1545,9 @@
         rides.unshift(newRide);
         activeRideId = newRide.id;
         localStorage.setItem(STORAGE_ACTIVE_ID_KEY, activeRideId);
+        archiveDueRides();
         saveRides();
+        scheduleAutomaticArchives();
         renderRideSelector();
         renderAll();
         showToast(`Loaded ride: ${newRide.title}`);

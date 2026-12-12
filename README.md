@@ -30,6 +30,18 @@ sessions do not share data automatically. Use **QR Sync** to share a full ride
 code; send a new code when details change. Importing it creates a separate
 copy rather than updating an earlier import.
 
+Set an **Event Start Date** and **Event Start Time** in Organizer to archive a
+ride 14 elapsed days after its start. The time is interpreted in the saving
+device's time zone, and full ride codes carry the exact start instant to other
+devices. Archiving is checked when the app is opened or in use, including
+offline. Rides without both fields remain active; the existing free-text date
+and staging meeting time are not interpreted as the start.
+Organizer also provides **Archive This Ride** and **Restore This Ride**.
+Archived rides remain available in the ride selector and can still be deleted.
+A restored overdue ride stays active until its start date or time changes or it is
+archived manually. Archive status is local to each browser; full ride codes
+include the start but not the archive status.
+
 Use **Clear cache & reload** while online to fetch the latest app files. It
 does not delete saved rides or profiles, but unsaved form edits will be lost.
 The app also checks for a newer page when opened online and falls back to its

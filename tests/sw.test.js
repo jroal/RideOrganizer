@@ -53,7 +53,7 @@ test('navigation uses the network and updates the offline page', async () => {
   const fresh = { ok: true, clone() { return this; } };
   const app = worker({
     network: async () => fresh,
-    entries: { 'ride-organizer-pwa-v5': { './index.html': 'old page' } }
+    entries: { 'ride-organizer-pwa-v6': { './index.html': 'old page' } }
   });
   const pending = [];
   let response;
@@ -64,13 +64,13 @@ test('navigation uses the network and updates the offline page', async () => {
   });
   assert.equal(await response, fresh);
   await Promise.all(pending);
-  assert.equal(app.stores.get('ride-organizer-pwa-v5').get('./index.html'), fresh);
+  assert.equal(app.stores.get('ride-organizer-pwa-v6').get('./index.html'), fresh);
 });
 
 test('navigation falls back to the offline page when the network fails', async () => {
   const app = worker({
     network: async () => { throw new Error('offline'); },
-    entries: { 'ride-organizer-pwa-v5': { './index.html': 'offline page' } }
+    entries: { 'ride-organizer-pwa-v6': { './index.html': 'offline page' } }
   });
   let response;
   app.handlers.fetch({
@@ -84,10 +84,10 @@ test('navigation falls back to the offline page when the network fails', async (
 test('activation removes only obsolete RideOrganizer caches', async () => {
   const app = worker({
     network: async () => {},
-    entries: { 'ride-organizer-pwa-v3': {}, 'ride-organizer-pwa-v5': {}, 'another-app': {} }
+    entries: { 'ride-organizer-pwa-v5': {}, 'ride-organizer-pwa-v6': {}, 'another-app': {} }
   });
   let activation;
   app.handlers.activate({ waitUntil: (promise) => { activation = promise; } });
   await activation;
-  assert.deepEqual([...app.stores.keys()], ['ride-organizer-pwa-v5', 'another-app']);
+  assert.deepEqual([...app.stores.keys()], ['ride-organizer-pwa-v6', 'another-app']);
 });
