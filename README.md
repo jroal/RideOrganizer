@@ -9,6 +9,9 @@ coordinates. The Ride Hub links the location to Google Maps and shows a map
 preview; opening the preview shares the location with Google and requires an
 internet connection. The details are saved on the device and included in full
 ride share codes. The meeting time is the local time at the staging area.
+Set the Sena Open Mesh channel in Organizer to show it in the Ride Hub and
+include it in full ride codes. Rider profiles and manually added riders can
+specify a helmet intercom and GMRS/FRS.
 
 ## Keeping rides and the app up to date
 

@@ -105,6 +105,11 @@
       border-color: transparent;
     }
 
+    input[type="checkbox"] {
+      width: auto;
+      margin-right: 6px;
+    }
+
     .container {
       max-width: 680px;
       margin: 0 auto;
@@ -458,6 +463,11 @@
         </div>
       </div>
 
+      <div class="radio-box" style="margin-bottom:12px;">
+        <div class="label">Sena Open Mesh Channel</div>
+        <div id="hub-sena-ch" class="value">Not set</div>
+      </div>
+
       <div class="grid-2">
         <a id="hub-gpx-btn" href="#" target="_blank" rel="noopener" class="btn btn-primary btn-block">📥 Download GPX</a>
         <a id="hub-cardo-btn" href="#" target="_blank" rel="noopener" class="btn btn-blue btn-block">🎧 Join Cardo DMC</a>
@@ -507,8 +517,14 @@
           </select>
         </div>
         <div class="field">
-          <label>Helmet / Radio Gear</label>
-          <input type="text" id="my-gear" placeholder="e.g., Cardo + GMRS" />
+          <label for="my-intercom">Helmet Intercom Configuration</label>
+          <select id="my-intercom">
+            <option value="">None / Not set</option>
+            <option value="Cardo">Cardo</option>
+            <option value="Sena">Sena</option>
+            <option value="Bluetooth Only">Bluetooth Only</option>
+          </select>
+          <label style="margin-top:10px;"><input type="checkbox" id="my-gmrs" /> GMRS/FRS</label>
         </div>
       </div>
       <button class="btn btn-primary btn-block" onclick="saveMyProfile()">Save My Profile & Sync to Ride</button>
@@ -543,8 +559,14 @@
             </select>
           </div>
           <div class="field">
-            <label>Gear Tag</label>
-            <input type="text" id="add-r-gear" placeholder="Cardo / GMRS" />
+            <label for="add-r-intercom">Helmet Intercom Configuration</label>
+            <select id="add-r-intercom">
+              <option value="">None / Not set</option>
+              <option value="Cardo">Cardo</option>
+              <option value="Sena">Sena</option>
+              <option value="Bluetooth Only">Bluetooth Only</option>
+            </select>
+            <label style="margin-top:10px;"><input type="checkbox" id="add-r-gmrs" /> GMRS/FRS</label>
           </div>
         </div>
         <button class="btn btn-green btn-sm btn-block" onclick="addManualRider()">Add to Roster</button>
@@ -655,6 +677,10 @@
           <label>GMRS Privacy Tone</label>
           <input type="text" id="edit-gmrs-tone" placeholder="e.g., Tone 14 (107.2 Hz) or None" />
         </div>
+      </div>
+      <div class="field">
+        <label for="edit-sena-ch">Sena Open Mesh Channel</label>
+        <input type="text" id="edit-sena-ch" placeholder="e.g., 1" />
       </div>
       <div class="field">
         <label>Google Drive GPX Share Link</label>
@@ -813,10 +839,17 @@
       if (event.key === STORAGE_PROFILE_KEY) {
         const updatedProfile = JSON.parse(localStorage.getItem(STORAGE_PROFILE_KEY));
         if (!updatedProfile) return;
-        const drafts = new Map([...dirtyFields].filter(id => id.startsWith('my-')).map(id => [id, document.getElementById(id).value]));
+        const drafts = new Map([...dirtyFields].filter(id => id.startsWith('my-')).map(id => {
+          const field = document.getElementById(id);
+          return [id, field.type === 'checkbox' ? field.checked : field.value];
+        }));
         profile = updatedProfile;
         populateProfileForm();
-        drafts.forEach((value, id) => { document.getElementById(id).value = value; });
+        drafts.forEach((value, id) => {
+          const field = document.getElementById(id);
+          if (field.type === 'checkbox') field.checked = value;
+          else field.value = value;
+        });
         renderRoster(getActiveRide());
         renderQR(currentQrMode);
       } else {
@@ -997,11 +1030,28 @@
     showToast(ride.archived ? 'Ride archived' : 'Ride restored');
   }
 
+  function parseGear(gear) {
+    const parts = (gear || '').split(' + ');
+    return {
+      intercom: parts.find(part => ['Cardo', 'Sena', 'Bluetooth Only'].includes(part)) || '',
+      gmrs: parts.includes('GMRS/FRS')
+    };
+  }
+
+  function configuredGear(prefix) {
+    return [
+      document.getElementById(prefix + '-intercom').value,
+      document.getElementById(prefix + '-gmrs').checked ? 'GMRS/FRS' : ''
+    ].filter(Boolean).join(' + ');
+  }
+
   function populateProfileForm() {
     document.getElementById('my-name').value = profile.name || '';
     document.getElementById('my-phone').value = profile.phone || '';
     document.getElementById('my-device').value = profile.device || 'inreach';
-    document.getElementById('my-gear').value = profile.gear || '';
+    const gear = parseGear(profile.gear);
+    document.getElementById('my-intercom').value = gear.intercom;
+    document.getElementById('my-gmrs').checked = gear.gmrs;
   }
 
   function saveMyProfile() {
@@ -1009,7 +1059,7 @@
       name: document.getElementById('my-name').value.trim(),
       phone: normalizePhone(document.getElementById('my-phone').value.trim()),
       device: document.getElementById('my-device').value,
-      gear: document.getElementById('my-gear').value.trim()
+      gear: configuredGear('my')
     };
     localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(profile));
     clearDraftFields('my-');
@@ -1149,6 +1199,7 @@
     }
     document.getElementById('hub-gmrs-ch').textContent = ride.gmrsCh || 'Not Set';
     document.getElementById('hub-gmrs-tone').textContent = ride.gmrsTone || 'None';
+    document.getElementById('hub-sena-ch').textContent = ride.senaCh || 'Not set';
     document.getElementById('hub-notes').textContent = ride.notes || '';
 
     const gpxBtn = document.getElementById('hub-gpx-btn');
@@ -1207,6 +1258,7 @@
     }
     gmrsChannel.value = matchingChannel ? matchingChannel.value : savedChannel ? 'previous' : '';
     document.getElementById('edit-gmrs-tone').value = ride.gmrsTone || '';
+    document.getElementById('edit-sena-ch').value = ride.senaCh || '';
     document.getElementById('edit-gpx').value = ride.gpxUrl || '';
     document.getElementById('edit-cardo').value = ride.cardoUrl || '';
     document.getElementById('edit-event').value = ride.eventUrl || '';
@@ -1251,6 +1303,7 @@
     const gmrsChannel = document.getElementById('edit-gmrs-ch');
     ride.gmrsCh = gmrsChannel.value ? gmrsChannel.selectedOptions[0].textContent.trim() : '';
     ride.gmrsTone = document.getElementById('edit-gmrs-tone').value.trim();
+    ride.senaCh = document.getElementById('edit-sena-ch').value.trim();
     ride.gpxUrl = document.getElementById('edit-gpx').value.trim();
     ride.cardoUrl = document.getElementById('edit-cardo').value.trim();
     ride.eventUrl = document.getElementById('edit-event').value.trim();
@@ -1275,7 +1328,7 @@
     const name = document.getElementById('add-r-name').value.trim();
     const phone = normalizePhone(document.getElementById('add-r-phone').value.trim());
     const device = document.getElementById('add-r-device').value;
-    const gear = document.getElementById('add-r-gear').value.trim();
+    const gear = configuredGear('add-r');
 
     if (!name || !phone) {
       showToast('Enter rider name & mobile number');
@@ -1292,7 +1345,8 @@
 
     document.getElementById('add-r-name').value = '';
     document.getElementById('add-r-phone').value = '';
-    document.getElementById('add-r-gear').value = '';
+    document.getElementById('add-r-intercom').value = '';
+    document.getElementById('add-r-gmrs').checked = false;
     document.getElementById('manual-rider-form').style.display = 'none';
 
     saveRides();
@@ -1434,6 +1488,7 @@
         sl: ride.stagingLocation || '',
         gc: ride.gmrsCh,
         gt: ride.gmrsTone,
+        sc: ride.senaCh || '',
         gx: ride.gpxUrl,
         cd: ride.cardoUrl,
         ev: ride.eventUrl,
@@ -1536,6 +1591,7 @@
           stagingLocation: data.sl || '',
           gmrsCh: data.gc || '',
           gmrsTone: data.gt || '',
+          senaCh: data.sc || '',
           gpxUrl: data.gx || '',
           cardoUrl: data.cd || '',
           eventUrl: data.ev || '',
