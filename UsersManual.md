@@ -95,7 +95,7 @@ Once you leave cell coverage, **RideOrganizer** works completely offline:
 
 ## Part 5: For the Ride Organizer (Creating & Managing a Ride)
 
-If you are leading or organizing a ride, use this workflow to set up the ride details ahead of time and manage the roster at the trailhead.
+If you are leading or organizing a ride, use this workflow to set up the ride details ahead of time and manage the roster at the trailhead. Note: While the roster can support up to 250 riders, the full ride QR code can only support 20 to 25 riders.
 
 ### Step 1: Create & Configure the Ride (Before the Ride)
 1. Open **RideOrganizer** and tap **+ Ride** at the top right to start a fresh ride (your own Rider Profile will be added to the roster automatically).
