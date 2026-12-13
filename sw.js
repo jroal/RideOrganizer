@@ -1,13 +1,11 @@
-const CACHE_NAME = 'ride-organizer-pwa-v11';
+const CACHE_NAME = 'ride-organizer-pwa-v12';
 const CACHE_PREFIX = 'ride-organizer-pwa-';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
-  './manifest.json'
-];
-const QR_LIBRARIES = [
-  'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js',
-  'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'
+  './manifest.json',
+  './vendor/qrcode.min.js',
+  './vendor/html5-qrcode.min.js'
 ];
 
 self.addEventListener('install', (event) => {
@@ -59,11 +57,10 @@ self.addEventListener('fetch', (event) => {
       }
       return fetch(event.request)
         .then(async (networkResponse) => {
-          const isQrLibrary = QR_LIBRARIES.includes(event.request.url);
           if (
             networkResponse &&
-            (networkResponse.status === 200 || (isQrLibrary && networkResponse.type === 'opaque')) &&
-            (event.request.url.startsWith(self.location.origin + '/') || isQrLibrary)
+            networkResponse.status === 200 &&
+            event.request.url.startsWith(self.location.origin + '/')
           ) {
             try {
               await cache.put(event.request, networkResponse.clone());
