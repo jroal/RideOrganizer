@@ -92,6 +92,7 @@ test('full ride codes merge both ways without losing local relay numbers', async
   const firstCode = organizer.run("buildSharePayload('ride')");
   assert.equal(JSON.parse(firstCode.slice(3)).id, 'shared');
   assert.equal(JSON.parse(firstCode.slice(3)).rs, undefined);
+  assert.equal(JSON.parse(organizer.run("buildSharePayload('roster')").slice(3)).rs.length, 1);
   assert.equal(await rider.run(`processImportedPayload(${JSON.stringify(firstCode)})`), true);
   assert.equal(rider.run("rides.find(r => r.id === 'shared').roster.length"), 1);
   const returnCode = rider.run("buildSharePayload('ride')");
