@@ -71,6 +71,40 @@
 
     dialog::backdrop { background: rgba(0, 0, 0, 0.75); }
 
+    .help-dialog {
+      font-size: 1.2rem;
+      line-height: 1.6;
+      overflow-y: auto;
+    }
+
+    .help-dialog h2 {
+      font-size: 1.6rem;
+      margin: 0 0 12px 0;
+    }
+
+    .help-dialog h3 {
+      font-size: 1.4rem;
+      color: var(--text);
+      margin: 20px 0 8px 0;
+      padding-top: 12px;
+      border-top: 2px solid var(--border);
+    }
+
+    .help-dialog ol {
+      padding-left: 1.6em;
+      margin: 0;
+    }
+
+    .help-dialog li {
+      margin-bottom: 12px;
+    }
+
+    .help-dialog .btn {
+      font-size: 1.3rem;
+      min-height: 56px;
+      padding: 12px 18px;
+    }
+
     #import-preview {
       white-space: pre-wrap;
       overflow-wrap: anywhere;
@@ -489,6 +523,8 @@
         <div id="hub-sena-ch" class="value">Not set</div>
       </div>
 
+      <button type="button" id="hub-intercom-help-btn" class="btn btn-block" style="margin-bottom:12px;" onclick="openIntercomHelp()">❓ Help: How to Join Cardo or Sena Mesh</button>
+
       <div class="grid-2">
         <div>
           <a id="hub-gpx-btn" href="#" target="_blank" rel="noopener" class="btn btn-primary btn-block">📥 Download GPX</a>
@@ -794,6 +830,33 @@
   <form method="dialog" class="actions-row">
     <button class="btn" value="cancel">Cancel</button>
     <button id="import-confirm" class="btn btn-primary" value="confirm">Import</button>
+  </form>
+</dialog>
+
+<dialog id="intercom-help-dialog" class="help-dialog" aria-labelledby="intercom-help-title">
+  <h2 id="intercom-help-title">Join the Intercom Mesh</h2>
+  <p>Only follow the steps for the brand on your helmet.</p>
+
+  <h3>🎧 CARDO Helmet</h3>
+  <ol>
+    <li>Install the free <b>Cardo Connect</b> app on your phone.</li>
+    <li>On the Ride Hub, tap <b>Join Cardo DMC</b>. Your phone opens the group invite.</li>
+    <li>In Cardo Connect, tap <b>Join</b>.</li>
+    <li>Make sure your helmet is on and paired to the app.</li>
+    <li>If the Join Cardo DMC button is grey, ask your ride leader for the invite link.</li>
+  </ol>
+
+  <h3>📡 SENA Helmet</h3>
+  <ol>
+    <li>Install the free <b>Sena Connect</b> app on your phone and pair your helmet to it.</li>
+    <li>In the app, open <b>Mesh Intercom</b>, then <b>Open Mesh</b>.</li>
+    <li>Set the channel to <b id="help-sena-ch">your ride leader's number</b>.</li>
+    <li>Make sure every rider uses the same channel number.</li>
+  </ol>
+  <p class="hint" style="font-size:1.05rem;">Menu names can differ by helmet model. If they do not match, check your Sena manual.</p>
+
+  <form method="dialog" class="actions-row" style="margin-top:16px;">
+    <button class="btn btn-primary btn-block" value="close">Close</button>
   </form>
 </dialog>
 
@@ -1298,6 +1361,14 @@
     renderRideSelector();
     renderAll();
     showToast('Ride deleted');
+  }
+
+  function openIntercomHelp() {
+    const ride = getActiveRide();
+    document.getElementById('help-sena-ch').textContent = ride.senaCh
+      ? String(ride.senaCh)
+      : "your ride leader's number";
+    document.getElementById('intercom-help-dialog').showModal();
   }
 
   function renderAll() {
