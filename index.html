@@ -1777,6 +1777,7 @@
           // inReach user -> Satellite Phone user: Handshake SMS
           const handshakeBody = `Trail check - ${profile.name || 'Rider'} (inReach)`;
           actionsHtml += `<a href="${buildSmsHref(r.phone, handshakeBody)}" class="btn btn-amber btn-sm">👋 Send Handshake SMS</a>`;
+          actionsHtml += `<a href="tel:${r.phone}" class="btn btn-sm">📞 Call</a>`;
           actionsHtml += `<button class="btn btn-sm" onclick="copyText('${r.phone}')">📋 Copy Cell #</button>`;
         } else if (profile.device === 'satphone' && isInReach) {
           // Satellite Phone user -> inReach user: Use relay number if saved, else cell
@@ -1786,6 +1787,7 @@
         } else {
           // Same-type pairing (inReach<->inReach or Phone<->Phone)
           actionsHtml += `<a href="${buildSmsHref(r.phone, '')}" class="btn btn-blue btn-sm">💬 Message (${r.phone})</a>`;
+          actionsHtml += `<a href="tel:${r.phone}" class="btn btn-sm">📞 Call</a>`;
           actionsHtml += `<button class="btn btn-sm" onclick="copyText('${r.phone}')">📋 Copy #</button>`;
         }
       }
