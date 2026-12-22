@@ -54,7 +54,7 @@ function app() {
 
 test('Sena channel survives save and full ride sharing, and old codes remain usable', async () => {
   const a = app();
-  a.run("document.getElementById('edit-sena-ch').value = ' 7 '; saveRideConfig()");
+  a.run("document.getElementById('edit-sena-ch').value = '7'; saveRideConfig()");
   assert.equal(a.run('rides[0].senaCh'), '7');
   assert.equal(await a.run("processImportedPayload(buildSharePayload('ride'))"), true);
   assert.equal(a.run('rides[0].senaCh'), '7');

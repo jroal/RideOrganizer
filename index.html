@@ -718,7 +718,18 @@
       </div>
       <div class="field">
         <label for="edit-sena-ch">Sena Open Mesh Channel</label>
-        <input type="text" id="edit-sena-ch" placeholder="e.g., 1" />
+        <select id="edit-sena-ch">
+          <option value="">Select a channel</option>
+          <option value="1">Channel 1</option>
+          <option value="2">Channel 2</option>
+          <option value="3">Channel 3</option>
+          <option value="4">Channel 4</option>
+          <option value="5">Channel 5</option>
+          <option value="6">Channel 6</option>
+          <option value="7">Channel 7</option>
+          <option value="8">Channel 8</option>
+          <option value="9">Channel 9</option>
+        </select>
       </div>
       <div class="field">
         <label>Google Drive GPX Share Link</label>
@@ -968,7 +979,7 @@
         renderAll();
         drafts.forEach(({ value, text }, id) => {
           const field = document.getElementById(id);
-          if (id === 'edit-gmrs-ch' && value === 'previous') {
+          if ((id === 'edit-gmrs-ch' || id === 'edit-sena-ch') && value === 'previous') {
             let option = field.querySelector('[data-previous-channel]');
             if (!option) {
               option = document.createElement('option');
@@ -986,6 +997,19 @@
       showToast('Could not load changes from another tab');
     }
   });
+
+  function setSenaChannel(select, saved) {
+    select.querySelector('[data-previous-channel]')?.remove();
+    const match = Array.from(select.options).find(option => option.value && option.value === saved);
+    if (saved && !match) {
+      const option = document.createElement('option');
+      option.value = 'previous';
+      option.textContent = saved;
+      option.dataset.previousChannel = '';
+      select.appendChild(option);
+    }
+    select.value = match ? match.value : saved ? 'previous' : '';
+  }
 
   function normalizePhone(num) {
     if (!num) return '';
@@ -1358,7 +1382,7 @@
     }
     gmrsChannel.value = matchingChannel ? matchingChannel.value : savedChannel ? 'previous' : '';
     document.getElementById('edit-gmrs-tone').value = ride.gmrsTone || '';
-    document.getElementById('edit-sena-ch').value = ride.senaCh || '';
+    setSenaChannel(document.getElementById('edit-sena-ch'), ride.senaCh || '');
     document.getElementById('edit-gpx').value = ride.gpxUrl || '';
     document.getElementById('edit-cardo').value = ride.cardoUrl || '';
     document.getElementById('edit-event').value = ride.eventUrl || '';
@@ -1407,7 +1431,10 @@
     const gmrsChannel = document.getElementById('edit-gmrs-ch');
     ride.gmrsCh = gmrsChannel.value ? gmrsChannel.selectedOptions[0].textContent.trim() : '';
     ride.gmrsTone = document.getElementById('edit-gmrs-tone').value.trim();
-    ride.senaCh = document.getElementById('edit-sena-ch').value.trim();
+    const senaChannel = document.getElementById('edit-sena-ch');
+    ride.senaCh = senaChannel.value === 'previous'
+      ? senaChannel.selectedOptions[0].textContent.trim()
+      : senaChannel.value;
     [ride.gpxUrl, ride.cardoUrl, ride.eventUrl] = linkInputs.map(value => value.trim());
     ride.notes = document.getElementById('edit-notes').value.trim();
 
