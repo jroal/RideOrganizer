@@ -91,17 +91,17 @@ test('full ride codes merge both ways without losing local relay numbers', async
   rider.run(`profile = { name: 'Rider', phone: '7025550101', device: 'phone', gear: 'Cardo' }`);
   const firstCode = organizer.run("buildSharePayload('ride')");
   assert.equal(JSON.parse(firstCode.slice(3)).id, 'shared');
+  assert.equal(JSON.parse(firstCode.slice(3)).rs, undefined);
+  assert.equal(JSON.parse(organizer.run("buildSharePayload('roster')").slice(3)).rs.length, 1);
   assert.equal(await rider.run(`processImportedPayload(${JSON.stringify(firstCode)})`), true);
-  assert.equal(rider.run("rides.find(r => r.id === 'shared').roster.length"), 2);
-  assert.equal(rider.run("rides.find(r => r.id === 'shared').roster[0].relayPhone"), '');
+  assert.equal(rider.run("rides.find(r => r.id === 'shared').roster.length"), 1);
   const returnCode = rider.run("buildSharePayload('ride')");
   assert.equal(await organizer.run(`processImportedPayload(${JSON.stringify(returnCode)})`), true);
   assert.equal(organizer.run('rides.length'), 1);
-  assert.equal(organizer.run('rides[0].roster.length'), 2);
+  assert.equal(organizer.run('rides[0].roster.length'), 1);
   assert.equal(organizer.run('rides[0].roster[0].relayPhone'), '+17025550999');
-  assert.equal(organizer.run('rides[0].roster[1].relayPhone'), '');
   assert.equal(organizer.run("localStorage.getItem('ride_org_v1_active_ride_id')"), 'shared');
-  assert.equal(JSON.parse(organizer.localStorage.getItem('ride_org_v1_rides'))[0].roster.length, 2);
+  assert.equal(JSON.parse(organizer.localStorage.getItem('ride_org_v1_rides'))[0].roster.length, 1);
   for (const [field, expected] of Object.entries({
     title: 'Original', date: 'Saturday', startDate: '2035-09-05', startTime: '08:45',
     startAt: '2035-09-05T08:45:00.000Z', meetingTime: '09:00', stagingLocation: 'Trailhead',
@@ -109,7 +109,7 @@ test('full ride codes merge both ways without losing local relay numbers', async
     cardoUrl: 'https://example.com/cardo', eventUrl: 'https://example.com/event', notes: 'Be ready'
   })) assert.equal(organizer.run(`rides[0][${JSON.stringify(field)}]`), expected);
   assert.equal(await organizer.run(`processImportedPayload(${JSON.stringify(returnCode)})`), true);
-  assert.equal(organizer.run('rides[0].roster.length'), 2);
+  assert.equal(organizer.run('rides[0].roster.length'), 1);
 });
 
 test('matching ride imports update supplied rider fields and preserve local riders and relay numbers', async () => {
@@ -371,8 +371,7 @@ test('signed rides require fingerprint trust and reject tampered, unsigned or di
   assert.equal(rider.localStorage.getItem('ride_org_v1_rides'), before);
   await assert.rejects(rider.run('signedRidePayload()'), /organizer/);
 
-  organizer.run(`rides[0].notes = 'Updated notes'; rides[0].gpxUrl = 'https://example.com/new.gpx';
-    rides[0].roster.push({ name: 'Jim', phone: '+17025550100', device: 'inreach', gear: '', relayPhone: '' })`);
+  organizer.run(`rides[0].notes = 'Updated notes'; rides[0].gpxUrl = 'https://example.com/new.gpx'`);
   const update = await organizer.run('signedRidePayload()');
   rider.run(`confirmImport = async (candidate, data, signature, needsTrust) => {
     review = { needsTrust, preview: describeImport(candidate, data) }; return true;
@@ -381,7 +380,6 @@ test('signed rides require fingerprint trust and reject tampered, unsigned or di
   assert.equal(rider.context.review.needsTrust, false);
   assert.match(rider.context.review.preview, /GPX link:.*example\.com\/new\.gpx/);
   assert.match(rider.context.review.preview, /Trail notes:.*Updated notes/);
-  assert.match(rider.context.review.preview, /Add rider:.*Jim/);
 });
 
 test('rider changes require confirmation and previews show phone-matched identity changes', async () => {

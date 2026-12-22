@@ -407,6 +407,7 @@
 
     .qr-wrapper {
       background: #ffffff;
+      color: #000000;
       padding: 14px;
       border-radius: 10px;
       display: inline-block;
@@ -682,7 +683,8 @@
       <p class="hint">Full ride codes are signed by the organizer. Compare the fingerprint with riders through a separate trusted channel. Rider cards are not signed.</p>
 
       <div class="actions-row" style="justify-content:center; margin-top:10px;">
-        <button class="btn btn-primary btn-sm" onclick="renderQR('ride')">Full Ride + Roster QR</button>
+        <button class="btn btn-primary btn-sm" onclick="renderQR('ride')">Full Ride QR</button>
+        <button class="btn btn-primary btn-sm" onclick="renderQR('roster')">Full Ride + Roster QR</button>
         <button class="btn btn-blue btn-sm" onclick="renderQR('rider')">My Rider Card Only QR</button>
       </div>
 
@@ -1867,9 +1869,9 @@
         gx: ride.gpxUrl,
         cd: ride.cardoUrl,
         ev: ride.eventUrl,
-        nt: ride.notes,
-        rs: cleanRoster
+        nt: ride.notes
       };
+      if (mode === 'roster') pkg.rs = cleanRoster;
       return 'R1:' + JSON.stringify(pkg);
     }
   }
@@ -1933,14 +1935,14 @@
     }
   }
 
-  async function signedRidePayload() {
+  async function signedRidePayload(mode = 'ride') {
     const ride = getActiveRide();
-    const payload = buildSharePayload('ride');
+    const payload = buildSharePayload(mode);
     if (ride.importedUnverified) {
       throw new Error('This unsigned imported ride cannot be signed. Ask its organizer for a signed code.');
     }
     const key = await getOrganizerKey();
-    if (getActiveRide() !== ride || buildSharePayload('ride') !== payload) throw new Error('Ride changed; try sharing again');
+    if (getActiveRide() !== ride || buildSharePayload(mode) !== payload) throw new Error('Ride changed; try sharing again');
     if (ride.organizerKey && ride.organizerKey !== key.publicKey) {
       throw new Error('Only this ride’s organizer can sign updates. Share a rider card instead.');
     }
@@ -1956,7 +1958,7 @@
     const signature = await crypto.subtle.sign(
       { name: 'ECDSA', hash: 'SHA-256' }, key.privateKey, new TextEncoder().encode(payload)
     );
-    if (getActiveRide() !== ride || buildSharePayload('ride') !== payload) throw new Error('Ride changed; try sharing again');
+    if (getActiveRide() !== ride || buildSharePayload(mode) !== payload) throw new Error('Ride changed; try sharing again');
     return {
       code: 'R2:' + JSON.stringify({ p: payload, k: key.publicKey, s: bytesToBase64Url(signature) }),
       fingerprint: await organizerFingerprint(key.publicKey)
@@ -1991,17 +1993,19 @@
 
     if (mode === 'rider') {
       caption.textContent = profile.name ? `Rider Card: ${profile.name} (${profile.phone})` : 'Save your profile in Roster/SMS first!';
+    } else if (mode === 'roster') {
+      caption.textContent = `Full Ride + Roster: ${getActiveRide().title} (${getActiveRide().roster.length} riders)`;
     } else {
-      caption.textContent = `Full Ride Package: ${getActiveRide().title} (${getActiveRide().roster.length} riders)`;
+      caption.textContent = `Full Ride Package: ${getActiveRide().title}`;
     }
 
     try {
-      if (mode === 'ride' && getActiveRide().organizerKey) {
+      if (mode !== 'rider' && getActiveRide().organizerKey) {
         const trustedFingerprint = await organizerFingerprint(getActiveRide().organizerKey);
         if (version !== qrRenderVersion) return;
         fingerprint.textContent = `Trusted organizer fingerprint (SHA-256): ${trustedFingerprint}`;
       }
-      const signed = mode === 'ride' ? await signedRidePayload() : null;
+      const signed = mode === 'rider' ? null : await signedRidePayload(mode);
       if (version !== qrRenderVersion) return;
       const payload = signed ? signed.code : buildSharePayload('rider');
       if (signed) fingerprint.textContent = `Organizer fingerprint (SHA-256): ${signed.fingerprint}`;
@@ -2050,7 +2054,7 @@
 
   async function copySharePayload() {
     try {
-      const payload = currentQrMode === 'ride' ? (await signedRidePayload()).code : buildSharePayload('rider');
+      const payload = currentQrMode !== 'rider' ? (await signedRidePayload(currentQrMode)).code : buildSharePayload('rider');
       await navigator.clipboard.writeText(payload);
       showToast('Share code copied to clipboard!');
     } catch (err) {
