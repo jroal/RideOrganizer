@@ -54,12 +54,12 @@ function app() {
 
 test('Sena channel survives save and full ride sharing, and old codes remain usable', async () => {
   const a = app();
-  a.run("document.getElementById('edit-sena-ch').value = ' 7 '; saveRideConfig()");
-  assert.equal(a.run('rides[0].senaCh'), '7');
+  a.run("document.getElementById('edit-sena-ch').value = '7'; saveRideConfig()");
+  assert.equal(a.run('rides[0].senaCh'), 7);
   assert.equal(await a.run("processImportedPayload(buildSharePayload('ride'))"), true);
-  assert.equal(a.run('rides[0].senaCh'), '7');
+  assert.equal(a.run('rides[0].senaCh'), 7);
   assert.equal(await a.run(`processImportedPayload('R1:{"t":"ride","ti":"Old ride","rs":[]}')`), true);
-  assert.equal(a.run('rides[0].senaCh'), '');
+  assert.equal(a.run('rides[0].senaCh'), null);
 });
 
 test('profile configurations sync and share', async () => {
@@ -82,8 +82,8 @@ test('full ride codes merge both ways without losing local relay numbers', async
   organizer.run(`rides = [{
     id: 'shared', title: 'Original', date: 'Saturday', startDate: '2035-09-05',
     startTime: '08:45', startAt: '2035-09-05T08:45:00.000Z',
-    meetingTime: '09:00', stagingLocation: 'Trailhead', gmrsCh: '7',
-    gmrsTone: '88.5', senaCh: '4', gpxUrl: 'https://drive.google.com/file/d/test/view',
+    meetingTime: '09:00', stagingLocation: 'Trailhead', gmrsCh: 7,
+    gmrsTone: '88.5', senaCh: 4, gpxUrl: 'https://drive.google.com/file/d/test/view',
     cardoUrl: 'https://example.com/cardo', eventUrl: 'https://example.com/event',
     notes: 'Be ready', roster: [{ name: 'Organizer', phone: '+17025550100',
       device: 'inreach', gear: 'Sena', relayPhone: '+17025550999' }]
@@ -105,7 +105,7 @@ test('full ride codes merge both ways without losing local relay numbers', async
   for (const [field, expected] of Object.entries({
     title: 'Original', date: 'Saturday', startDate: '2035-09-05', startTime: '08:45',
     startAt: '2035-09-05T08:45:00.000Z', meetingTime: '09:00', stagingLocation: 'Trailhead',
-    gmrsCh: '7', gmrsTone: '88.5', senaCh: '4', gpxUrl: 'https://drive.google.com/file/d/test/view',
+    gmrsCh: 7, gmrsTone: '88.5', senaCh: 4, gpxUrl: 'https://drive.google.com/file/d/test/view',
     cardoUrl: 'https://example.com/cardo', eventUrl: 'https://example.com/event', notes: 'Be ready'
   })) assert.equal(organizer.run(`rides[0][${JSON.stringify(field)}]`), expected);
   assert.equal(await organizer.run(`processImportedPayload(${JSON.stringify(returnCode)})`), true);
@@ -125,7 +125,7 @@ test('matching ride imports update supplied rider fields and preserve local ride
   assert.equal(await a.run(`processImportedPayload(${JSON.stringify(code)})`), true);
   assert.equal(a.run('rides.length'), 1);
   assert.equal(a.run('rides[0].title'), 'Updated');
-  assert.equal(a.run('rides[0].senaCh'), '8');
+  assert.equal(a.run('rides[0].senaCh'), 8);
   assert.equal(a.run('rides[0].roster.length'), 3);
   assert.equal(a.run('rides[0].roster[0].name'), 'Updated name');
   assert.equal(a.run('rides[0].roster[0].device'), 'inreach');

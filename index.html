@@ -718,7 +718,18 @@
       </div>
       <div class="field">
         <label for="edit-sena-ch">Sena Open Mesh Channel</label>
-        <input type="text" id="edit-sena-ch" placeholder="e.g., 1" />
+        <select id="edit-sena-ch">
+          <option value="">Select a channel</option>
+          <option value="1">Channel 1</option>
+          <option value="2">Channel 2</option>
+          <option value="3">Channel 3</option>
+          <option value="4">Channel 4</option>
+          <option value="5">Channel 5</option>
+          <option value="6">Channel 6</option>
+          <option value="7">Channel 7</option>
+          <option value="8">Channel 8</option>
+          <option value="9">Channel 9</option>
+        </select>
       </div>
       <div class="field">
         <label>Google Drive GPX Share Link</label>
@@ -966,19 +977,8 @@
         scheduleAutomaticArchives();
         renderRideSelector();
         renderAll();
-        drafts.forEach(({ value, text }, id) => {
-          const field = document.getElementById(id);
-          if (id === 'edit-gmrs-ch' && value === 'previous') {
-            let option = field.querySelector('[data-previous-channel]');
-            if (!option) {
-              option = document.createElement('option');
-              option.value = 'previous';
-              option.dataset.previousChannel = '';
-              field.appendChild(option);
-            }
-            option.textContent = text;
-          }
-          field.value = value;
+        drafts.forEach(({ value }, id) => {
+          document.getElementById(id).value = value;
         });
       }
     } catch (err) {
@@ -986,6 +986,16 @@
       showToast('Could not load changes from another tab');
     }
   });
+
+  function parseChannel(value, max) {
+    const number = Number(value);
+    return Number.isInteger(number) && number >= 1 && number <= max ? number : null;
+  }
+
+  function channelLabel(select, value) {
+    if (!value) return '';
+    return select.querySelector(`option[value="${value}"]`)?.textContent.trim() || String(value);
+  }
 
   function normalizePhone(num) {
     if (!num) return '';
@@ -1052,8 +1062,7 @@
         id: 'ride_' + Date.now(),
         title: 'Sample Dual-Sport Ride',
         date: 'Staging Area • Before Leaving Cell Coverage',
-        gmrsCh: 'Ch 16 (462.575 MHz)',
-        gmrsTone: 'None (CSQ)',
+        gmrsCh: 16,
         gpxUrl: '',
         cardoUrl: '',
         eventUrl: '',
@@ -1250,8 +1259,7 @@
       id: 'ride_' + Date.now(),
       title: title.trim(),
       date: '',
-      gmrsCh: 'Ch 16 (462.575 MHz)',
-      gmrsTone: 'None',
+      gmrsCh: 16,
       gpxUrl: '',
       cardoUrl: '',
       eventUrl: '',
@@ -1324,9 +1332,9 @@
       stagingLink.removeAttribute('href');
       stagingMap.removeAttribute('src');
     }
-    document.getElementById('hub-gmrs-ch').textContent = ride.gmrsCh || 'Not Set';
+    document.getElementById('hub-gmrs-ch').textContent = channelLabel(document.getElementById('edit-gmrs-ch'), ride.gmrsCh) || 'Not Set';
     document.getElementById('hub-gmrs-tone').textContent = ride.gmrsTone || 'None';
-    document.getElementById('hub-sena-ch').textContent = ride.senaCh || 'Not set';
+    document.getElementById('hub-sena-ch').textContent = ride.senaCh ? String(ride.senaCh) : 'Not set';
     document.getElementById('hub-notes').textContent = ride.notes || '';
 
     const gpxUrl = typeof ride.gpxUrl === 'string' && isValidRideUrl(ride.gpxUrl)
@@ -1342,23 +1350,9 @@
     document.getElementById('edit-start-time').value = ride.startTime || '';
     document.getElementById('edit-meeting-time').value = ride.meetingTime || '';
     document.getElementById('edit-staging-location').value = ride.stagingLocation || '';
-    const gmrsChannel = document.getElementById('edit-gmrs-ch');
-    const previousChannel = gmrsChannel.querySelector('[data-previous-channel]');
-    if (previousChannel) previousChannel.remove();
-    const savedChannel = ride.gmrsCh || '';
-    const matchingChannel = Array.from(gmrsChannel.options).find(
-      option => option.value && option.textContent === savedChannel
-    );
-    if (savedChannel && !matchingChannel) {
-      const option = document.createElement('option');
-      option.value = 'previous';
-      option.textContent = savedChannel;
-      option.dataset.previousChannel = '';
-      gmrsChannel.appendChild(option);
-    }
-    gmrsChannel.value = matchingChannel ? matchingChannel.value : savedChannel ? 'previous' : '';
+    document.getElementById('edit-gmrs-ch').value = ride.gmrsCh ? String(ride.gmrsCh) : '';
     document.getElementById('edit-gmrs-tone').value = ride.gmrsTone || '';
-    document.getElementById('edit-sena-ch').value = ride.senaCh || '';
+    document.getElementById('edit-sena-ch').value = ride.senaCh ? String(ride.senaCh) : '';
     document.getElementById('edit-gpx').value = ride.gpxUrl || '';
     document.getElementById('edit-cardo').value = ride.cardoUrl || '';
     document.getElementById('edit-event').value = ride.eventUrl || '';
@@ -1404,10 +1398,9 @@
     ride.startAt = startAt;
     ride.meetingTime = document.getElementById('edit-meeting-time').value;
     ride.stagingLocation = document.getElementById('edit-staging-location').value.trim();
-    const gmrsChannel = document.getElementById('edit-gmrs-ch');
-    ride.gmrsCh = gmrsChannel.value ? gmrsChannel.selectedOptions[0].textContent.trim() : '';
+    ride.gmrsCh = parseChannel(document.getElementById('edit-gmrs-ch').value, 22);
     ride.gmrsTone = document.getElementById('edit-gmrs-tone').value.trim();
-    ride.senaCh = document.getElementById('edit-sena-ch').value.trim();
+    ride.senaCh = parseChannel(document.getElementById('edit-sena-ch').value, 9);
     [ride.gpxUrl, ride.cardoUrl, ride.eventUrl] = linkInputs.map(value => value.trim());
     ride.notes = document.getElementById('edit-notes').value.trim();
 
@@ -1769,9 +1762,9 @@
         sa: ride.startAt || '',
         mt: ride.meetingTime || '',
         sl: ride.stagingLocation || '',
-        gc: ride.gmrsCh,
+        gc: ride.gmrsCh ? String(ride.gmrsCh) : '',
         gt: ride.gmrsTone,
-        sc: ride.senaCh || '',
+        sc: ride.senaCh ? String(ride.senaCh) : '',
         gx: ride.gpxUrl,
         cd: ride.cardoUrl,
         ev: ride.eventUrl,
@@ -2043,8 +2036,8 @@
       Object.assign(ride, {
         title: data.ti || 'Imported Ride', date: data.dt || '', startDate: data.sd || '',
         startTime: data.st || '', startAt: data.sa || '', meetingTime: data.mt || '',
-        stagingLocation: data.sl || '', gmrsCh: data.gc || '', gmrsTone: data.gt || '',
-        senaCh: data.sc || '', gpxUrl: (data.gx || '').trim(), cardoUrl: (data.cd || '').trim(),
+        stagingLocation: data.sl || '', gmrsCh: parseChannel(data.gc, 22), gmrsTone: data.gt || '',
+        senaCh: parseChannel(data.sc, 9), gpxUrl: (data.gx || '').trim(), cardoUrl: (data.cd || '').trim(),
         eventUrl: (data.ev || '').trim(), notes: data.nt || ''
       });
       if (signed) {
