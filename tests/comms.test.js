@@ -34,7 +34,7 @@ function app() {
     window: { addEventListener: (type, handler) => { handlers[type] = handler; }, location: {} },
     history: { replaceState() {} },
     navigator: {}, setTimeout: () => 1, clearTimeout() {}, console: { ...console, error() {} },
-    URL, TextDecoder, TextEncoder, atob, btoa, crypto: webcrypto
+    URL, TextDecoder, TextEncoder, atob, btoa, crypto: webcrypto, File
   });
   vm.runInContext(script, context);
   vm.runInContext(`
@@ -408,4 +408,39 @@ test('changes in another tab during review prevent stale imports', async () => {
   assert.equal(await a.run(`processImportedPayload(${JSON.stringify(code)})`), false);
   assert.equal(a.run('rides[0].title'), 'Changed elsewhere');
   assert.equal(a.localStorage.getItem('ride_org_v1_rides'), null);
+});
+
+test('roster rider exports to vCard with escaped text, device, gear and relay number, and reads back', () => {
+  const a = app();
+  const vcf = a.run(`buildVcard({ name: 'Ann, "Trail; Boss" Lee', phone: '+17025550199', device: 'inreach', gear: 'Cardo + GMRS/FRS', relayPhone: '+17025550123' })`);
+  assert.match(vcf, /^BEGIN:VCARD\r\nVERSION:3\.0\r\n/);
+  assert.match(vcf, /N:Lee;Ann\\, "Trail\\; Boss";;;\r\n/);
+  assert.match(vcf, /NOTE:RideOrganizer: Garmin inReach\\, Cardo \+ GMRS\/FRS\r\n/);
+  const cards = JSON.parse(a.run(`JSON.stringify(parseVcards(${JSON.stringify(vcf)}))`));
+  assert.deepEqual(cards, [{ name: 'Ann, "Trail; Boss" Lee', phones: ['+17025550199', '+17025550123'] }]);
+});
+
+test('vCard import reads folded, grouped and formatted numbers, skipping fax and phone-less cards', () => {
+  const a = app();
+  const text = [
+    'BEGIN:VCARD', 'VERSION:3.0', 'N:Doe;Jane;;;', 'FN:Jane',
+    'item1.TEL;type=CELL;type=pref:(702) 555-0199', 'TEL;TYPE=FAX:+1 702 555 0000',
+    'TEL;TYPE=WORK:tel:+1-702-555-', ' 0123', 'END:VCARD',
+    'BEGIN:VCARD', 'FN:No Phone', 'EMAIL:x@example.com', 'END:VCARD'
+  ].join('\r\n');
+  const cards = JSON.parse(a.run(`JSON.stringify(parseVcards(${JSON.stringify(text)}))`));
+  assert.deepEqual(cards, [{ name: 'Jane', phones: ['+17025550199', '+17025550123'] }]);
+});
+
+test('saving a roster rider shares a .vcf file when sharing is available', async () => {
+  const a = app();
+  let shared = null;
+  a.context.navigator.canShare = () => true;
+  a.context.navigator.share = async data => { shared = data; };
+  a.run("rides[0].roster = [{ name: 'Jim Lee', phone: '+17025550199', device: 'satphone', gear: '', relayPhone: '' }]");
+  await a.run('saveRiderToContacts(0)');
+  const [file] = shared.files;
+  assert.equal(file.name, 'Jim_Lee.vcf');
+  assert.equal(file.type, 'text/vcard');
+  assert.match(await file.text(), /FN:Jim Lee\r\nTEL;TYPE=CELL:\+17025550199\r\n/);
 });
