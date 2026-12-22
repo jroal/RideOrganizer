@@ -568,6 +568,12 @@
         <button class="btn btn-sm" onclick="toggleManualRiderForm()">+ Add Rider Manually</button>
       </div>
 
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+        <button id="import-contacts-btn" class="btn btn-sm" onclick="importContacts()" style="display:none;">📇 Import from Contacts</button>
+        <label class="btn btn-sm" style="cursor:pointer; position:relative;">📁 Import .vcf File<input type="file" id="vcf-file" accept=".vcf,text/vcard,text/x-vcard" onchange="importVcfFile(this)" style="position:absolute; width:1px; height:1px; opacity:0;" /></label>
+      </div>
+      <div id="contact-candidates" style="display:none; background:var(--bg); padding:10px; border-radius:8px; border:1px solid var(--border); margin-bottom:12px;"></div>
+
       <div id="manual-rider-form" style="display:none; background:var(--bg); padding:10px; border-radius:8px; border:1px solid var(--border); margin-bottom:12px;">
         <div class="grid-2">
           <div class="field">
@@ -1467,6 +1473,184 @@
     renderAll();
   }
 
+  const CONTACT_DEVICE_LABELS = { inreach: 'Garmin inReach', satphone: 'Satellite Phone Only' };
+
+  function supportsContactPicker() {
+    return !!navigator.contacts?.select;
+  }
+
+  function cleanPhones(numbers) {
+    const phones = (numbers || [])
+      .map(num => normalizePhone(String(num).replace(/^tel:/i, '').trim()))
+      .filter(num => num.replace(/\D/g, '').length >= 7);
+    return [...new Set(phones)];
+  }
+
+  function vcardEscape(value) {
+    const escapes = { '\\': '\\\\', ';': '\\;', ',': '\\,', '\n': '\\n' };
+    return String(value).replace(/\r?\n|[\\;,]/g, ch => escapes[ch] || '\\n');
+  }
+
+  function vcardUnescape(value) {
+    return value.replace(/\\([\\;,nN])/g, (_, ch) => (ch === 'n' || ch === 'N' ? '\n' : ch));
+  }
+
+  function splitVcardValue(value) {
+    const parts = [''];
+    for (let i = 0; i < value.length; i++) {
+      const ch = value[i];
+      if (ch === '\\' && i + 1 < value.length) {
+        parts[parts.length - 1] += ch + value[++i];
+      } else if (ch === ';') {
+        parts.push('');
+      } else {
+        parts[parts.length - 1] += ch;
+      }
+    }
+    return parts;
+  }
+
+  function splitRiderName(fullName) {
+    const parts = fullName.trim().split(/\s+/).filter(Boolean);
+    const family = parts.length > 1 ? parts.pop() : '';
+    return { given: parts.join(' '), family };
+  }
+
+  function buildVcard(rider) {
+    const { given, family } = splitRiderName(rider.name);
+    const details = [CONTACT_DEVICE_LABELS[rider.device], rider.gear].filter(Boolean).join(', ');
+    const lines = [
+      'BEGIN:VCARD',
+      'VERSION:3.0',
+      `N:${vcardEscape(family)};${vcardEscape(given)};;;`,
+      `FN:${vcardEscape(rider.name)}`,
+      `TEL;TYPE=CELL:${rider.phone}`
+    ];
+    if (rider.relayPhone) lines.push(`TEL;TYPE=OTHER:${rider.relayPhone}`);
+    lines.push(`NOTE:${vcardEscape(details ? `RideOrganizer: ${details}` : 'RideOrganizer')}`, 'END:VCARD');
+    return lines.join('\r\n') + '\r\n';
+  }
+
+  function parseVcards(text) {
+    const cards = [];
+    let card = null;
+    text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/).forEach(line => {
+      const colon = line.indexOf(':');
+      if (colon < 0) return;
+      const [head, ...params] = line.slice(0, colon).split(';');
+      const prop = head.toUpperCase().replace(/^ITEM\d+\./, '');
+      const value = line.slice(colon + 1);
+      if (prop === 'BEGIN' && value.trim().toUpperCase() === 'VCARD') {
+        card = { fn: '', n: '', phones: [] };
+      } else if (prop === 'END' && card) {
+        cards.push(card);
+        card = null;
+      } else if (card && prop === 'FN') {
+        card.fn = vcardUnescape(value).trim();
+      } else if (card && prop === 'N') {
+        const [family = '', given = ''] = splitVcardValue(value);
+        card.n = [given, family].map(part => vcardUnescape(part).trim()).filter(Boolean).join(' ');
+      } else if (card && prop === 'TEL' && !params.some(p => /^TYPE=.*FAX/i.test(p))) {
+        card.phones.push(vcardUnescape(value));
+      }
+    });
+    return cards
+      .map(c => ({ name: c.fn || c.n, phones: cleanPhones(c.phones) }))
+      .filter(c => c.phones.length);
+  }
+
+  function showContactCandidates(candidates) {
+    const box = document.getElementById('contact-candidates');
+    const usable = candidates.filter(c => c.phones.length);
+    if (!usable.length) {
+      box.style.display = 'none';
+      showToast('No contacts with a usable phone number');
+      return;
+    }
+    box.innerHTML = '';
+    const heading = document.createElement('strong');
+    heading.textContent = 'Choose a contact to add:';
+    box.appendChild(heading);
+    usable.forEach(candidate => {
+      const row = document.createElement('div');
+      row.className = 'actions-row';
+      row.style.margin = '8px 0';
+      const label = document.createElement('span');
+      label.textContent = candidate.name || candidate.phones[0];
+      row.appendChild(label);
+      candidate.phones.forEach(phone => {
+        const btn = document.createElement('button');
+        btn.className = 'btn btn-sm';
+        btn.textContent = phone;
+        btn.onclick = () => useContactCandidate(candidate.name, phone);
+        row.appendChild(btn);
+      });
+      box.appendChild(row);
+    });
+    const cancel = document.createElement('button');
+    cancel.className = 'btn btn-sm';
+    cancel.textContent = 'Cancel';
+    cancel.onclick = () => { box.style.display = 'none'; box.innerHTML = ''; };
+    box.appendChild(cancel);
+    box.style.display = 'block';
+  }
+
+  function useContactCandidate(name, phone) {
+    document.getElementById('add-r-name').value = name;
+    document.getElementById('add-r-phone').value = phone;
+    document.getElementById('manual-rider-form').style.display = 'block';
+    const box = document.getElementById('contact-candidates');
+    box.style.display = 'none';
+    box.innerHTML = '';
+    showToast('Choose satellite comms, then tap Add to Roster');
+  }
+
+  async function importContacts() {
+    try {
+      const picked = await navigator.contacts.select(['name', 'tel'], { multiple: true });
+      showContactCandidates(picked.map(c => ({ name: (c.name || [])[0] || '', phones: cleanPhones(c.tel) })));
+    } catch (err) {
+      if (err.name !== 'AbortError') showToast('Contacts could not be opened');
+    }
+  }
+
+  async function importVcfFile(input) {
+    const file = input.files[0];
+    input.value = '';
+    if (!file) return;
+    try {
+      showContactCandidates(parseVcards(await file.text()));
+    } catch (err) {
+      showToast('Could not read that contact file');
+    }
+  }
+
+  async function saveRiderToContacts(index) {
+    const rider = getActiveRide().roster[index];
+    if (!rider) return;
+    const fileName = `${(rider.name || 'rider').replace(/[^\w.-]+/g, '_')}.vcf`;
+    const file = new File([buildVcard(rider)], fileName, { type: 'text/vcard' });
+    if (navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: rider.name });
+        return;
+      } catch (err) {
+        if (err.name === 'AbortError') return;
+      }
+    }
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('Contact file downloaded; open it to add to Contacts');
+  }
+
+  if (supportsContactPicker()) document.getElementById('import-contacts-btn').style.display = '';
+
   function buildSmsHref(phone, bodyText) {
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
     const sep = isIOS ? '&' : '?';
@@ -1515,6 +1699,8 @@
           actionsHtml += `<button class="btn btn-sm" onclick="copyText('${r.phone}')">📋 Copy #</button>`;
         }
       }
+
+      actionsHtml += `<button class="btn btn-sm" onclick="saveRiderToContacts(${idx})">📇 Save to Contacts</button>`;
 
       let relayInputHtml = '';
       if (!isMe && profile.device === 'satphone' && isInReach) {
