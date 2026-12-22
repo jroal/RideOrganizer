@@ -407,6 +407,7 @@
 
     .qr-wrapper {
       background: #ffffff;
+      color: #000000;
       padding: 14px;
       border-radius: 10px;
       display: inline-block;
@@ -1845,12 +1846,6 @@
       };
       return 'R1:' + JSON.stringify(p);
     } else {
-      const cleanRoster = ride.roster.map(r => ({
-        n: r.name,
-        p: r.phone,
-        d: r.device,
-        g: r.gear || ''
-      }));
       const pkg = {
         t: 'ride',
         id: ride.id,
@@ -1867,8 +1862,7 @@
         gx: ride.gpxUrl,
         cd: ride.cardoUrl,
         ev: ride.eventUrl,
-        nt: ride.notes,
-        rs: cleanRoster
+        nt: ride.notes
       };
       return 'R1:' + JSON.stringify(pkg);
     }
