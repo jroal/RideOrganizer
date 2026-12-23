@@ -25,7 +25,7 @@ roster while keeping locally saved relay phone numbers. Codes with a ride ID
 match by ID; older codes match by title and date.
 
 Every import shows the fields and roster entries that would change and requires
-confirmation. Full ride codes (`R2:`) are signed with a device-local ECDSA
+confirmation. Full ride codes (`R2:` or compressed `R3:`) are signed with a device-local ECDSA
 organizer key. Before accepting a new organizer key, compare its complete
 SHA-256 fingerprint with the organizer through a separate trusted channel.
 Updates to a verified ride must use that same key. Unsigned legacy rides and

@@ -1889,6 +1889,34 @@
     return Uint8Array.from(atob(binary), char => char.charCodeAt(0));
   }
 
+  async function streamBytes(bytes, transform, limit) {
+    const reader = new Blob([bytes]).stream().pipeThrough(transform).getReader();
+    const chunks = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > limit) throw new Error('Code is too large');
+      chunks.push(value);
+    }
+    const out = new Uint8Array(total);
+    let offset = 0;
+    chunks.forEach(chunk => { out.set(chunk, offset); offset += chunk.length; });
+    return out;
+  }
+
+  async function compressCode(text) {
+    const packed = await streamBytes(new TextEncoder().encode(text), new CompressionStream('deflate-raw'), 210000);
+    const wrapped = 'R3:' + bytesToBase64Url(packed);
+    return wrapped.length < text.length ? wrapped : text;
+  }
+
+  async function expandCode(raw) {
+    const bytes = await streamBytes(base64UrlToBytes(raw.slice(3)), new DecompressionStream('deflate-raw'), 210000);
+    return new TextDecoder().decode(bytes);
+  }
+
   async function organizerFingerprint(publicKey) {
     const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', base64UrlToBytes(publicKey)));
     return Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('').toUpperCase().match(/.{4}/g).join(' ');
@@ -1960,7 +1988,7 @@
     );
     if (getActiveRide() !== ride || buildSharePayload(mode) !== payload) throw new Error('Ride changed; try sharing again');
     return {
-      code: 'R2:' + JSON.stringify({ p: payload, k: key.publicKey, s: bytesToBase64Url(signature) }),
+      code: await compressCode('R2:' + JSON.stringify({ p: payload, k: key.publicKey, s: bytesToBase64Url(signature) })),
       fingerprint: await organizerFingerprint(key.publicKey)
     };
   }
@@ -2244,6 +2272,7 @@
     try {
       if (typeof raw !== 'string' || raw.length > 210000) throw new Error('Invalid code format');
       raw = raw.trim();
+      if (raw.startsWith('R3:')) raw = await expandCode(raw);
       const signed = raw.startsWith('R2:') ? await verifySignedPayload(raw) : null;
       const payload = signed ? signed.payload : raw;
       if (!payload.startsWith('R1:') || payload.length > 200000) throw new Error('Invalid code format');
