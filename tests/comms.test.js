@@ -525,6 +525,7 @@ test('optional inReach usernames are stored without the fixed domain, validated,
   assert.equal(await a.run(`processImportedPayload(${JSON.stringify('R1:' + JSON.stringify({ t: 'rider', n: 'Bob', p: '7025550198', iu: 'bob@example.com' }))})`), false);
   assert.equal(a.run('rides[0].roster.length'), 1);
 
+  a.run(`document.getElementById('share-inreach').checked = true`);
   const payload = a.run(`buildSharePayload('roster')`);
   assert.match(payload, /"iu":"jim\.ride"/);
   a.run(`rides[0].roster[0].inreachUser = ''`);
@@ -533,4 +534,20 @@ test('optional inReach usernames are stored without the fixed domain, validated,
 
   const vcf = a.run(`buildVcard({ name: 'Jim', phone: '+17025550100', device: 'inreach', gear: '', inreachUser: 'jim.ride' })`);
   assert.match(vcf, /EMAIL;TYPE=OTHER:jim\.ride@inreach\.garmin\.com\r\n/);
+});
+
+test('unchecking the QR inReach option omits only your own address from shared codes', () => {
+  const a = app();
+  a.run(`profile = { name: 'Jim', phone: '+17025550100', device: 'inreach', gear: '', inreachUser: 'jim.ride' };
+    rides[0].roster = [
+      { name: 'Jim', phone: '+17025550100', device: 'inreach', gear: '', inreachUser: 'jim.ride', relayPhone: '' },
+      { name: 'Ann', phone: '+17025550101', device: 'inreach', gear: '', inreachUser: 'ann.ride', relayPhone: '' }
+    ];
+    document.getElementById('share-inreach').checked = true`);
+  assert.match(a.run(`buildSharePayload('rider')`), /"iu":"jim\.ride"/);
+  a.run(`document.getElementById('share-inreach').checked = false`);
+  assert.doesNotMatch(a.run(`buildSharePayload('rider')`), /jim\.ride/);
+  const roster = JSON.parse(a.run(`buildSharePayload('roster')`).slice(3)).rs;
+  assert.equal(roster[0].iu, '');
+  assert.equal(roster[1].iu, 'ann.ride');
 });

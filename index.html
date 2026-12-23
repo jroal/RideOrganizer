@@ -736,6 +736,8 @@
         <button class="btn btn-blue btn-sm" onclick="renderQR('rider')">My Rider Card Only QR</button>
       </div>
 
+      <label class="hint" style="display:block; margin-top:8px;"><input type="checkbox" id="share-inreach" checked onchange="renderQR(currentQrMode)" /> Include my inReach address in shared codes</label>
+
       <div class="qr-wrapper">
         <div id="qrcode-canvas"></div>
       </div>
@@ -2032,6 +2034,13 @@
     navigator.clipboard.writeText(txt).then(() => showToast('Copied: ' + txt));
   }
 
+  // Own inReach username is omitted from shared codes when the QR tab checkbox is cleared.
+  function shareableInReachUser(phone, user) {
+    const isMine = profile.phone && normalizePhone(phone) === normalizePhone(profile.phone);
+    if (isMine && !document.getElementById('share-inreach').checked) return '';
+    return user || '';
+  }
+
   // QR Payload Encoding / Decoding (Compact keys to keep QR dense-safe)
   function buildSharePayload(mode) {
     const ride = getActiveRide();
@@ -2042,7 +2051,7 @@
         p: profile.phone || '',
         d: profile.device || 'inreach',
         g: profile.gear || '',
-        iu: profile.inreachUser || ''
+        iu: shareableInReachUser(profile.phone, profile.inreachUser)
       };
       return 'R1:' + JSON.stringify(p);
     } else {
@@ -2051,7 +2060,7 @@
         p: r.phone,
         d: r.device,
         g: r.gear || '',
-        iu: r.inreachUser || ''
+        iu: shareableInReachUser(r.phone, r.inreachUser)
       }));
       const pkg = {
         t: 'ride',
