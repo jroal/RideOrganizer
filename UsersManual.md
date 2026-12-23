@@ -27,7 +27,7 @@ Open the RideOrganizer link (`https://jroal.github.io/RideOrganizer/`) while you
 3. Fill in your details under **1. My Rider Profile**:
    * **My Name / Callsign:** Your name (e.g., *Jim*).
    * **My Mobile Number:** Your 10-digit cell number (include `+1`, e.g., `+17025550199`).
-   * **My Satellite Comms:** Choose **Garmin inReach** if you carry an inReach communicator, or **Satellite Phone Only** if you rely on your phone's built-in satellite texting (Pixel 9+, iPhone 14+, Galaxy S25+).
+   * **My Satellite Comms:** Choose **Garmin inReach** if you carry an inReach communicator, **Satellite Phone Only** if you rely on your phone's built-in satellite texting (Pixel 9+, iPhone 14+, Galaxy S25+), or **Neither** if you have no satellite comms and will rely on cell service only.
    * **Helmet / Radio Gear:** Optional note (e.g., *Cardo + GMRS* or *Sena*).
 4. Tap **Save My Profile & Sync to Ride**.
 
@@ -65,6 +65,7 @@ Once everyone meets at the staging area, take two minutes to sync the group's co
 1. **Add Missing Riders:** If you arrived at the trailhead without loading the ride first, open **QR Sync** → **Open Camera QR Scanner** and scan the Ride Organizer's **Full Ride + Roster QR** code.
 2. **Share Your Rider Card:** If you weren't on the organizer's list yet, tap **My Rider Card Only QR** on your **QR Sync** screen so the organizer (or other riders) can scan your phone.
 3. **Optional: Use Your Phone's Contacts:** In **Roster / SMS**, tap **📇 Import from Contacts** to pick people from your phone's contacts (Android Chrome), or **📁 Import .vcf File** to choose a contact file exported from Contacts (iPhone, Android). Pick a number, set the rider's satellite comms, then tap **Add to Roster**. To save a rider to your phone, tap **📇 Save to Contacts** on their card; your phone's share sheet opens so you can add them. Only the people you choose are read or saved; nothing is synced automatically.
+4. **Fix a Rider's Details:** On a rider's card in **Roster / SMS**, tap **✎** to correct their name, number, satellite comms, or intercom/GMRS gear, then tap **Save Changes**. Editing your own entry also updates your Rider Profile.
 
 ### Step 2: Set Up Off-Grid Texting (Mixed Groups)
 If some riders have a **Garmin inReach** and others only have a **Satellite-Capable Phone**, Garmin requires a quick "handshake" text while you still have cell service so phone-only riders can reply later over satellite:

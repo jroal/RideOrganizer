@@ -103,7 +103,7 @@ test('full ride codes merge both ways without losing local relay numbers', async
     notes: 'Be ready', roster: [{ name: 'Organizer', phone: '+17025550100',
       device: 'inreach', gear: 'Sena', relayPhone: '+17025550999' }]
   }]; activeRideId = 'shared'`);
-  rider.run(`profile = { name: 'Rider', phone: '7025550101', device: 'phone', gear: 'Cardo' }`);
+  rider.run(`profile = { name: 'Rider', phone: '7025550101', device: 'satphone', gear: 'Cardo' }`);
   const firstCode = organizer.run("buildSharePayload('ride')");
   assert.equal(JSON.parse(firstCode.slice(3)).id, 'shared');
   assert.equal(JSON.parse(firstCode.slice(3)).rs, undefined);
@@ -131,11 +131,11 @@ test('matching ride imports update supplied rider fields and preserve local ride
   const a = app();
   a.run(`rides = [{ id: 'a', title: 'Before', date: 'Old', roster: [
     { name: 'Old name', phone: '(702) 555-0100', device: 'inreach', gear: 'Sena', relayPhone: '5551234' },
-    { name: 'Local', phone: '+17025550102', device: 'phone', gear: '', relayPhone: '5559876' }
-  ] }]; profile = { name: 'Me', phone: '+17025550101', device: 'phone', gear: '' }`);
+    { name: 'Local', phone: '+17025550102', device: 'satphone', gear: '', relayPhone: '5559876' }
+  ] }]; profile = { name: 'Me', phone: '+17025550101', device: 'satphone', gear: '' }`);
   const code = 'R1:' + JSON.stringify({
     t: 'ride', id: 'a', ti: 'Updated', dt: 'New', sc: '8',
-    rs: [{ n: 'Updated name', p: '+17025550100', g: '' }, { n: 'Me shared', p: '7025550101', d: 'phone' }]
+    rs: [{ n: 'Updated name', p: '+17025550100', g: '' }, { n: 'Me shared', p: '7025550101', d: 'satphone' }]
   });
   assert.equal(await a.run(`processImportedPayload(${JSON.stringify(code)})`), true);
   assert.equal(a.run('rides.length'), 1);
@@ -457,4 +457,51 @@ test('saving a roster rider shares a .vcf file when sharing is available', async
   assert.equal(file.name, 'Jim_Lee.vcf');
   assert.equal(file.type, 'text/vcard');
   assert.match(await file.text(), /FN:Jim Lee\r\nTEL;TYPE=CELL:\+17025550199\r\n/);
+});
+
+test('Neither satellite option survives import and vCard export, while unknown devices are rejected', async () => {
+  const a = app();
+  assert.equal(await a.run(`processImportedPayload(${JSON.stringify('R1:' + JSON.stringify({ t: 'rider', n: 'Ann', p: '7025550199', d: 'none' }))})`), true);
+  assert.equal(a.run('rides[0].roster[0].device'), 'none');
+  assert.equal(await a.run(`processImportedPayload(${JSON.stringify('R1:' + JSON.stringify({ t: 'rider', n: 'Bob', p: '7025550198', d: 'phone' }))})`), false);
+  assert.equal(a.run('rides[0].roster.length'), 1);
+  const vcf = a.run(`buildVcard({ name: 'Ann', phone: '+17025550199', device: 'none', gear: '' })`);
+  assert.match(vcf, /NOTE:RideOrganizer: Neither \(No Satellite Comms\)\r\n/);
+});
+
+test('roster editor corrects a rider, keeps relay numbers, and rejects another rider\'s number', () => {
+  const a = app();
+  a.run(`rides[0].roster = [
+    { name: 'Jim', phone: '+17025550100', device: 'inreach', gear: '', relayPhone: '5551234' },
+    { name: 'Ann', phone: '+17025550101', device: 'satphone', gear: '', relayPhone: '' }
+  ]; startRiderEdit(0)`);
+  a.run(`document.getElementById('rider-edit-name').value = 'James';
+    document.getElementById('rider-edit-phone').value = '702 555 0100';
+    document.getElementById('rider-edit-device').value = 'none';
+    document.getElementById('rider-edit-intercom').value = 'Cardo';
+    document.getElementById('rider-edit-gmrs').checked = true`);
+  a.run('saveRiderEdit(0)');
+  assert.equal(a.run('rides[0].roster[0].name'), 'James');
+  assert.equal(a.run('rides[0].roster[0].device'), 'none');
+  assert.equal(a.run('rides[0].roster[0].gear'), 'Cardo + GMRS/FRS');
+  assert.equal(a.run('rides[0].roster[0].relayPhone'), '5551234');
+  assert.equal(a.run('editingRider'), null);
+
+  a.run(`startRiderEdit(0); document.getElementById('rider-edit-phone').value = '+17025550101'`);
+  a.run('saveRiderEdit(0)');
+  assert.equal(a.run('rides[0].roster[0].phone'), '+17025550100');
+  assert.equal(a.run('rides[0].roster[0].name'), 'James');
+});
+
+test('editing your own roster entry also updates your profile', () => {
+  const a = app();
+  a.run(`profile = { name: 'Jim', phone: '+17025550100', device: 'inreach', gear: '' };
+    rides[0].roster = [{ name: 'Jim', phone: '+17025550100', device: 'inreach', gear: '', relayPhone: '' }];
+    startRiderEdit(0); document.getElementById('rider-edit-name').value = 'Jim';
+    document.getElementById('rider-edit-phone').value = '+17025550100';
+    document.getElementById('rider-edit-device').value = 'satphone'`);
+  a.run('saveRiderEdit(0)');
+  assert.equal(a.run('profile.device'), 'satphone');
+  assert.equal(a.run("document.getElementById('my-device').value"), 'satphone');
+  assert.equal(JSON.parse(a.localStorage.getItem(a.run('STORAGE_PROFILE_KEY'))).device, 'satphone');
 });

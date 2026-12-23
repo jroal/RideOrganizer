@@ -360,6 +360,11 @@
       color: #e4e4e7;
     }
 
+    .badge-none {
+      background: #450a0a;
+      color: #fca5a5;
+    }
+
     .rider-item {
       background: var(--bg);
       border: 2px solid #64748b;
@@ -410,8 +415,22 @@
       color: #000000;
       padding: 14px;
       border-radius: 10px;
-      display: inline-block;
+      box-sizing: border-box;
+      width: min(372px, 100%);
       margin: 10px auto;
+    }
+
+    #qrcode-canvas {
+      width: 100%;
+    }
+
+    #qrcode-canvas img,
+    #qrcode-canvas canvas {
+      display: block;
+      width: 100%;
+      max-width: 340px;
+      height: auto;
+      margin: 0 auto;
     }
 
     .center {
@@ -606,6 +625,7 @@
           <select id="my-device">
             <option value="inreach">Garmin inReach (Messenger / Mini / GPSMAP)</option>
             <option value="satphone">Satellite Phone Only (Pixel / iPhone / Galaxy)</option>
+            <option value="none">Neither (No Satellite Comms)</option>
           </select>
         </div>
         <div class="field">
@@ -654,6 +674,7 @@
             <select id="add-r-device">
               <option value="inreach">Garmin inReach</option>
               <option value="satphone">Satellite Phone Only</option>
+              <option value="none">Neither (No Satellite Comms)</option>
             </select>
           </div>
           <div class="field">
@@ -1561,11 +1582,64 @@
   function removeRider(index) {
     const ride = getActiveRide();
     ride.roster.splice(index, 1);
+    editingRider = null;
     saveRides();
     renderAll();
   }
 
-  const CONTACT_DEVICE_LABELS = { inreach: 'Garmin inReach', satphone: 'Satellite Phone Only' };
+  const CONTACT_DEVICE_LABELS = {
+    inreach: 'Garmin inReach',
+    satphone: 'Satellite Phone Only',
+    none: 'Neither (No Satellite Comms)'
+  };
+
+  let editingRider = null;
+
+  function deviceOptionsHtml(selected) {
+    return Object.entries(CONTACT_DEVICE_LABELS).map(([value, label]) =>
+      `<option value="${value}" ${value === selected ? 'selected' : ''}>${label}</option>`).join('');
+  }
+
+  function startRiderEdit(index) {
+    editingRider = getActiveRide().roster[index] || null;
+    renderRoster(getActiveRide());
+  }
+
+  function cancelRiderEdit() {
+    editingRider = null;
+    renderRoster(getActiveRide());
+  }
+
+  function saveRiderEdit(index) {
+    const ride = getActiveRide();
+    const current = ride.roster[index];
+    if (!current) return;
+    const name = document.getElementById('rider-edit-name').value.trim();
+    const phone = normalizePhone(document.getElementById('rider-edit-phone').value.trim());
+    const device = document.getElementById('rider-edit-device').value;
+    const gear = configuredGear('rider-edit');
+
+    if (!name || !phone) {
+      showToast('Enter rider name & mobile number');
+      return;
+    }
+    if (ride.roster.some((r, i) => i !== index && normalizePhone(r.phone) === phone)) {
+      showToast('Another rider already uses that number');
+      return;
+    }
+
+    const isMe = profile.phone && normalizePhone(current.phone) === profile.phone;
+    ride.roster[index] = { ...current, name, phone, device, gear };
+    if (isMe) {
+      profile = { ...profile, name, phone, device, gear };
+      localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(profile));
+      populateProfileForm();
+    }
+    editingRider = null;
+    saveRides();
+    renderAll();
+    showToast('Rider updated');
+  }
 
   function supportsContactPicker() {
     return !!navigator.contacts?.select;
@@ -1753,6 +1827,8 @@
     const guideEl = document.getElementById('handshake-guide');
     if (profile.device === 'inreach') {
       guideEl.innerHTML = `<strong>You are on Garmin inReach:</strong> Tap <em>"Send Handshake SMS"</em> next to each <strong>Satellite Phone Only</strong> rider below (or copy their cell number into Garmin Messenger) before leaving cell service so they get your open SMS relay thread.`;
+    } else if (profile.device === 'none') {
+      guideEl.innerHTML = `<strong>You have no satellite comms:</strong> Only cell service works for you. Exchange cell numbers with riders before leaving cell coverage, since no satellite messages can reach you.`;
     } else {
       guideEl.innerHTML = `<strong>You are on Satellite Phone Only:</strong> Have each <strong>Garmin inReach</strong> rider text you first. Leave their incoming SMS thread open in Messages (no need to save a contact), or paste their 10-digit relay number below for 1-tap launch.`;
     }
@@ -1766,16 +1842,30 @@
       return;
     }
 
+    const editIdx = editingRider ? ride.roster.indexOf(editingRider) : -1;
+    if (editIdx < 0) editingRider = null;
+
     ride.roster.forEach((r, idx) => {
       const isMe = profile.phone && normalizePhone(r.phone) === normalizePhone(profile.phone);
       const isInReach = r.device === 'inreach';
       const card = document.createElement('div');
       card.className = 'rider-item';
 
+      if (idx === editIdx) {
+        card.innerHTML = riderEditFormHtml(r, idx);
+        listEl.appendChild(card);
+        return;
+      }
+
       let actionsHtml = '';
 
       if (!isMe) {
-        if (profile.device === 'inreach' && !isInReach) {
+        if (profile.device === 'none' || r.device === 'none') {
+          // Neither side has satellite comms: cell-only actions
+          actionsHtml += `<a href="${buildSmsHref(r.phone, '')}" class="btn btn-blue btn-sm">💬 Message (${r.phone})</a>`;
+          actionsHtml += `<a href="tel:${r.phone}" class="btn btn-sm">📞 Call</a>`;
+          actionsHtml += `<button class="btn btn-sm" onclick="copyText('${r.phone}')">📋 Copy #</button>`;
+        } else if (profile.device === 'inreach' && !isInReach) {
           // inReach user -> Satellite Phone user: Handshake SMS
           const handshakeBody = `Trail check - ${profile.name || 'Rider'} (inReach)`;
           actionsHtml += `<a href="${buildSmsHref(r.phone, handshakeBody)}" class="btn btn-amber btn-sm">👋 Send Handshake SMS</a>`;
@@ -1813,7 +1903,8 @@
             <div class="rider-meta">${escapeHtml(r.phone)} ${r.gear ? '• ' + escapeHtml(r.gear) : ''}</div>
           </div>
           <div style="display:flex; align-items:center; gap:6px;">
-            <span class="badge ${isInReach ? 'badge-inreach' : 'badge-phone'}">${isInReach ? 'inReach' : 'Sat Phone'}</span>
+            <span class="badge ${isInReach ? 'badge-inreach' : r.device === 'none' ? 'badge-none' : 'badge-phone'}">${isInReach ? 'inReach' : r.device === 'none' ? 'No Sat' : 'Sat Phone'}</span>
+            <button class="btn btn-sm" style="padding:2px 7px; min-height:28px;" onclick="startRiderEdit(${idx})" title="Edit">✎</button>
             <button class="btn btn-sm" style="padding:2px 7px; min-height:28px;" onclick="removeRider(${idx})" title="Remove">✕</button>
           </div>
         </div>
@@ -1822,6 +1913,39 @@
       `;
       listEl.appendChild(card);
     });
+  }
+
+  function riderEditFormHtml(r, idx) {
+    const gear = parseGear(r.gear);
+    const intercomOptions = ['', 'Cardo', 'Sena', 'Bluetooth Only'].map(value =>
+      `<option value="${value}" ${value === gear.intercom ? 'selected' : ''}>${value || 'None / Not set'}</option>`).join('');
+    return `
+      <div class="grid-2">
+        <div class="field">
+          <label for="rider-edit-name">Rider Name</label>
+          <input type="text" id="rider-edit-name" value="${escapeHtml(r.name)}" />
+        </div>
+        <div class="field">
+          <label for="rider-edit-phone">Mobile Number (+1...)</label>
+          <input type="tel" id="rider-edit-phone" value="${escapeHtml(r.phone)}" />
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="rider-edit-device">Satellite Comms</label>
+          <select id="rider-edit-device">${deviceOptionsHtml(r.device)}</select>
+        </div>
+        <div class="field">
+          <label for="rider-edit-intercom">Helmet Intercom Configuration</label>
+          <select id="rider-edit-intercom">${intercomOptions}</select>
+          <label style="margin-top:10px;"><input type="checkbox" id="rider-edit-gmrs" ${gear.gmrs ? 'checked' : ''} /> GMRS/FRS</label>
+        </div>
+      </div>
+      <div class="actions-row">
+        <button class="btn btn-green btn-sm" onclick="saveRiderEdit(${idx})">Save Changes</button>
+        <button class="btn btn-sm" onclick="cancelRiderEdit()">Cancel</button>
+      </div>
+    `;
   }
 
   function escapeHtml(str) {
@@ -2039,8 +2163,8 @@
       if (signed) fingerprint.textContent = `Organizer fingerprint (SHA-256): ${signed.fingerprint}`;
       new QRCode(container, {
         text: payload,
-        width: 230,
-        height: 230,
+        width: 340,
+        height: 340,
         colorDark: '#000000',
         colorLight: '#ffffff',
         correctLevel: QRCode.CorrectLevel.L
@@ -2117,6 +2241,7 @@
     function validRider(rider, requireName) {
       return rider && typeof rider === 'object' && !Array.isArray(rider) &&
         validFields(rider, riderFields) &&
+        (rider.d === undefined || Object.hasOwn(CONTACT_DEVICE_LABELS, rider.d)) &&
         (!requireName || (typeof rider.n === 'string' && rider.n.trim())) &&
         typeof rider.p === 'string' && normalizePhone(rider.p);
     }
