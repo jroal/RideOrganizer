@@ -1906,10 +1906,10 @@
     return out;
   }
 
+  // Always ASCII output: the bundled QR library miscounts multi-byte characters such as emoji.
   async function compressCode(text) {
     const packed = await streamBytes(new TextEncoder().encode(text), new CompressionStream('deflate-raw'), 210000);
-    const wrapped = 'R3:' + bytesToBase64Url(packed);
-    return wrapped.length < text.length ? wrapped : text;
+    return 'R3:' + bytesToBase64Url(packed);
   }
 
   async function expandCode(raw) {

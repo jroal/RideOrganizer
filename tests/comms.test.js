@@ -77,17 +77,18 @@ test('profile configurations sync and share', async () => {
   assert.equal(a.run('rides[0].roster[0].gear'), 'Sena + GMRS/FRS');
 });
 
-test('large signed ride codes are compressed and still verify on import', async () => {
+test('large signed ride codes are compressed ASCII and still verify on import', async () => {
   const organizer = app();
   const rider = app();
   await setSigner(organizer);
   organizer.run(`rides[0].id = activeRideId = 'long'; rides[0].title = 'Long';
-    rides[0].notes = 'Stop at the fuel station. '.repeat(300)`);
+    rides[0].notes = 'Stop at the fuel station 🏍. '.repeat(300)`);
   const signed = await organizer.run('signedRidePayload()');
   assert.match(signed.code, /^R3:/);
+  assert.match(signed.code, /^[\x20-\x7e]+$/);
   assert.ok(signed.code.length < 3000, `code is ${signed.code.length} characters`);
   assert.equal(await rider.run(`processImportedPayload(${JSON.stringify(signed.code)})`), true);
-  assert.equal(rider.run("rides.find(r => r.id === 'long').notes.length"), 'Stop at the fuel station. '.length * 300);
+  assert.equal(rider.run("rides.find(r => r.id === 'long').notes.length"), 'Stop at the fuel station 🏍. '.length * 300);
 });
 
 test('full ride codes merge both ways without losing local relay numbers', async () => {
