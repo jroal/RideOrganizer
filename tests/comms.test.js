@@ -505,3 +505,32 @@ test('editing your own roster entry also updates your profile', () => {
   assert.equal(a.run("document.getElementById('my-device').value"), 'satphone');
   assert.equal(JSON.parse(a.localStorage.getItem(a.run('STORAGE_PROFILE_KEY'))).device, 'satphone');
 });
+
+test('optional inReach usernames are stored without the fixed domain, validated, and survive roster sharing', async () => {
+  const a = app();
+  a.run(`document.getElementById('my-name').value = 'Jim';
+    document.getElementById('my-phone').value = '7025550100';
+    document.getElementById('my-device').value = 'inreach';
+    document.getElementById('my-inreach-addr').value = ' Jim.Ride ';
+    saveMyProfile()`);
+  assert.equal(a.run('profile.inreachUser'), 'jim.ride');
+  assert.equal(a.run('rides[0].roster[0].inreachUser'), 'jim.ride');
+
+  a.run(`document.getElementById('my-inreach-addr').value = 'Jim.Ride@inreach.garmin.com'; saveMyProfile()`);
+  assert.equal(a.run('profile.inreachUser'), 'jim.ride');
+
+  a.run(`document.getElementById('my-inreach-addr').value = 'jim@example.com'; saveMyProfile()`);
+  assert.equal(a.run('profile.inreachUser'), 'jim.ride');
+
+  assert.equal(await a.run(`processImportedPayload(${JSON.stringify('R1:' + JSON.stringify({ t: 'rider', n: 'Bob', p: '7025550198', iu: 'bob@example.com' }))})`), false);
+  assert.equal(a.run('rides[0].roster.length'), 1);
+
+  const payload = a.run(`buildSharePayload('roster')`);
+  assert.match(payload, /"iu":"jim\.ride"/);
+  a.run(`rides[0].roster[0].inreachUser = ''`);
+  assert.equal(await a.run(`processImportedPayload(${JSON.stringify(payload)})`), true);
+  assert.equal(a.run('rides[0].roster[0].inreachUser'), 'jim.ride');
+
+  const vcf = a.run(`buildVcard({ name: 'Jim', phone: '+17025550100', device: 'inreach', gear: '', inreachUser: 'jim.ride' })`);
+  assert.match(vcf, /EMAIL;TYPE=OTHER:jim\.ride@inreach\.garmin\.com\r\n/);
+});

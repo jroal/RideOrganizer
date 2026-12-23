@@ -319,6 +319,23 @@
       margin-bottom: 4px;
     }
 
+    .addr-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .addr-group input {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .addr-group span {
+      color: var(--text-muted);
+      white-space: nowrap;
+      font-size: 0.95rem;
+    }
+
     .radio-box {
       background: var(--bg);
       border: 2px solid #64748b;
@@ -639,6 +656,11 @@
           <label style="margin-top:10px;"><input type="checkbox" id="my-gmrs" /> GMRS/FRS</label>
         </div>
       </div>
+      <div class="field">
+        <label for="my-inreach-addr">My inReach Address (optional)</label>
+        <div class="addr-group"><input type="text" id="my-inreach-addr" placeholder="username" autocapitalize="none" spellcheck="false" /><span>@inreach.garmin.com</span></div>
+        <p class="hint">Mainly for first-generation inReach units (Mini, Explorer+, SE+) that do not support Garmin Messenger group chats. Riders on those units are messaged one-on-one at this address.</p>
+      </div>
       <button class="btn btn-primary btn-block" onclick="saveMyProfile()">Save My Profile & Sync to Ride</button>
     </div>
 
@@ -687,6 +709,11 @@
             </select>
             <label style="margin-top:10px;"><input type="checkbox" id="add-r-gmrs" /> GMRS/FRS</label>
           </div>
+        </div>
+        <div class="field">
+          <label for="add-r-inreach-addr">inReach Address (optional)</label>
+          <div class="addr-group"><input type="text" id="add-r-inreach-addr" placeholder="username" autocapitalize="none" spellcheck="false" /><span>@inreach.garmin.com</span></div>
+          <p class="hint">Mainly for first-generation inReach units (Mini, Explorer+, SE+) without group chat support; these riders are messaged one-on-one at this address.</p>
         </div>
         <button class="btn btn-green btn-sm btn-block" onclick="addManualRider()">Add to Roster</button>
       </div>
@@ -1118,6 +1145,25 @@
     return cleaned;
   }
 
+  const INREACH_DOMAIN = '@inreach.garmin.com';
+
+  // Stores only the username before the fixed domain. Returns it normalized, '' when blank, or null when invalid.
+  // A full address typed into the field is accepted and reduced to its username.
+  function normalizeInReachUser(value) {
+    let cleaned = (value || '').trim().toLowerCase();
+    if (cleaned.endsWith(INREACH_DOMAIN)) cleaned = cleaned.slice(0, -INREACH_DOMAIN.length);
+    if (!cleaned) return '';
+    return /^[a-z0-9._-]{1,64}$/.test(cleaned) ? cleaned : null;
+  }
+
+  function readInReachUser(inputId) {
+    return normalizeInReachUser(document.getElementById(inputId).value);
+  }
+
+  function inReachEmail(user) {
+    return user + INREACH_DOMAIN;
+  }
+
   function isValidRideUrl(value) {
     if (value == null || value === '') return true;
     if (typeof value !== 'string') return false;
@@ -1297,17 +1343,24 @@
     document.getElementById('my-name').value = profile.name || '';
     document.getElementById('my-phone').value = profile.phone || '';
     document.getElementById('my-device').value = profile.device || 'inreach';
+    document.getElementById('my-inreach-addr').value = profile.inreachUser || '';
     const gear = parseGear(profile.gear);
     document.getElementById('my-intercom').value = gear.intercom;
     document.getElementById('my-gmrs').checked = gear.gmrs;
   }
 
   function saveMyProfile() {
+    const inreachUser = readInReachUser('my-inreach-addr');
+    if (inreachUser === null) {
+      showToast('Enter a valid inReach address (name@inreach.garmin.com)');
+      return;
+    }
     profile = {
       name: document.getElementById('my-name').value.trim(),
       phone: normalizePhone(document.getElementById('my-phone').value.trim()),
       device: document.getElementById('my-device').value,
-      gear: configuredGear('my')
+      gear: configuredGear('my'),
+      inreachUser
     };
     localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(profile));
     clearDraftFields('my-');
@@ -1321,6 +1374,7 @@
         phone: profile.phone,
         device: profile.device,
         gear: profile.gear,
+        inreachUser: profile.inreachUser,
         relayPhone: idx >= 0 ? (ride.roster[idx].relayPhone || '') : ''
       };
       if (idx >= 0) {
@@ -1544,24 +1598,30 @@
     const phone = normalizePhone(document.getElementById('add-r-phone').value.trim());
     const device = document.getElementById('add-r-device').value;
     const gear = configuredGear('add-r');
+    const inreachUser = readInReachUser('add-r-inreach-addr');
 
     if (!name || !phone) {
       showToast('Enter rider name & mobile number');
+      return;
+    }
+    if (inreachUser === null) {
+      showToast('Enter a valid inReach address (name@inreach.garmin.com)');
       return;
     }
 
     const ride = getActiveRide();
     const idx = ride.roster.findIndex(r => normalizePhone(r.phone) === phone);
     if (idx >= 0) {
-      ride.roster[idx] = { ...ride.roster[idx], name, phone, device, gear };
+      ride.roster[idx] = { ...ride.roster[idx], name, phone, device, gear, inreachUser };
     } else {
-      ride.roster.push({ name, phone, device, gear, relayPhone: '' });
+      ride.roster.push({ name, phone, device, gear, inreachUser, relayPhone: '' });
     }
 
     document.getElementById('add-r-name').value = '';
     document.getElementById('add-r-phone').value = '';
     document.getElementById('add-r-intercom').value = '';
     document.getElementById('add-r-gmrs').checked = false;
+    document.getElementById('add-r-inreach-addr').value = '';
     document.getElementById('manual-rider-form').style.display = 'none';
 
     saveRides();
@@ -1618,9 +1678,14 @@
     const phone = normalizePhone(document.getElementById('rider-edit-phone').value.trim());
     const device = document.getElementById('rider-edit-device').value;
     const gear = configuredGear('rider-edit');
+    const inreachUser = readInReachUser('rider-edit-inreach-addr');
 
     if (!name || !phone) {
       showToast('Enter rider name & mobile number');
+      return;
+    }
+    if (inreachUser === null) {
+      showToast('Enter a valid inReach address (name@inreach.garmin.com)');
       return;
     }
     if (ride.roster.some((r, i) => i !== index && normalizePhone(r.phone) === phone)) {
@@ -1629,9 +1694,9 @@
     }
 
     const isMe = profile.phone && normalizePhone(current.phone) === profile.phone;
-    ride.roster[index] = { ...current, name, phone, device, gear };
+    ride.roster[index] = { ...current, name, phone, device, gear, inreachUser };
     if (isMe) {
-      profile = { ...profile, name, phone, device, gear };
+      profile = { ...profile, name, phone, device, gear, inreachUser };
       localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(profile));
       populateProfileForm();
     }
@@ -1693,6 +1758,7 @@
       `TEL;TYPE=CELL:${rider.phone}`
     ];
     if (rider.relayPhone) lines.push(`TEL;TYPE=OTHER:${rider.relayPhone}`);
+    if (rider.inreachUser) lines.push(`EMAIL;TYPE=OTHER:${inReachEmail(rider.inreachUser)}`);
     lines.push(`NOTE:${vcardEscape(details ? `RideOrganizer: ${details}` : 'RideOrganizer')}`, 'END:VCARD');
     return lines.join('\r\n') + '\r\n';
   }
@@ -1885,6 +1951,9 @@
       }
 
       actionsHtml += `<button class="btn btn-sm" onclick="saveRiderToContacts(${idx})">📇 Save to Contacts</button>`;
+      if (!isMe && r.inreachUser) {
+        actionsHtml = `<a href="mailto:${escapeHtml(inReachEmail(r.inreachUser))}" class="btn btn-blue btn-sm">✉️ Message inReach Address</a>` + actionsHtml;
+      }
 
       let relayInputHtml = '';
       if (!isMe && profile.device === 'satphone' && isInReach) {
@@ -1900,7 +1969,7 @@
         <div class="rider-header">
           <div>
             <div class="rider-name">${escapeHtml(r.name)} ${isMe ? '<span class="badge" style="background:#14532d;color:#86efac;">You</span>' : ''}</div>
-            <div class="rider-meta">${escapeHtml(r.phone)} ${r.gear ? '• ' + escapeHtml(r.gear) : ''}</div>
+            <div class="rider-meta">${escapeHtml(r.phone)} ${r.gear ? '• ' + escapeHtml(r.gear) : ''} ${r.inreachUser ? '• ' + escapeHtml(inReachEmail(r.inreachUser)) : ''}</div>
           </div>
           <div style="display:flex; align-items:center; gap:6px;">
             <span class="badge ${isInReach ? 'badge-inreach' : r.device === 'none' ? 'badge-none' : 'badge-phone'}">${isInReach ? 'inReach' : r.device === 'none' ? 'No Sat' : 'Sat Phone'}</span>
@@ -1941,6 +2010,11 @@
           <label style="margin-top:10px;"><input type="checkbox" id="rider-edit-gmrs" ${gear.gmrs ? 'checked' : ''} /> GMRS/FRS</label>
         </div>
       </div>
+      <div class="field">
+        <label for="rider-edit-inreach-addr">inReach Address (optional)</label>
+        <div class="addr-group"><input type="text" id="rider-edit-inreach-addr" value="${escapeHtml(r.inreachUser || '')}" placeholder="username" autocapitalize="none" spellcheck="false" /><span>@inreach.garmin.com</span></div>
+        <p class="hint">For first-generation inReach units without group chat; messaged one-on-one.</p>
+      </div>
       <div class="actions-row">
         <button class="btn btn-green btn-sm" onclick="saveRiderEdit(${idx})">Save Changes</button>
         <button class="btn btn-sm" onclick="cancelRiderEdit()">Cancel</button>
@@ -1967,7 +2041,8 @@
         n: profile.name || 'Rider',
         p: profile.phone || '',
         d: profile.device || 'inreach',
-        g: profile.gear || ''
+        g: profile.gear || '',
+        iu: profile.inreachUser || ''
       };
       return 'R1:' + JSON.stringify(p);
     } else {
@@ -1975,7 +2050,8 @@
         n: r.name,
         p: r.phone,
         d: r.device,
-        g: r.gear || ''
+        g: r.gear || '',
+        iu: r.inreachUser || ''
       }));
       const pkg = {
         t: 'ride',
@@ -2230,7 +2306,7 @@
     if (!data || typeof data !== 'object' || Array.isArray(data) || !['ride', 'rider'].includes(data.t)) {
       return 'Invalid code type';
     }
-    const riderFields = { n: 200, p: 64, d: 64, g: 256 };
+    const riderFields = { n: 200, p: 64, d: 64, g: 256, iu: 64 };
     const rideFields = {
       id: 256, ti: 200, dt: 500, sd: 10, st: 5, sa: 40, mt: 5,
       sl: 1000, gc: 200, gt: 200, sc: 200, gx: 2048, cd: 2048, ev: 2048, nt: 10000
@@ -2243,6 +2319,7 @@
       return rider && typeof rider === 'object' && !Array.isArray(rider) &&
         validFields(rider, riderFields) &&
         (rider.d === undefined || Object.hasOwn(CONTACT_DEVICE_LABELS, rider.d)) &&
+        (rider.iu === undefined || normalizeInReachUser(rider.iu) !== null) &&
         (!requireName || (typeof rider.n === 'string' && rider.n.trim())) &&
         typeof rider.p === 'string' && normalizePhone(rider.p);
     }
@@ -2276,6 +2353,7 @@
       const idx = ride.roster.findIndex(r => normalizePhone(r.phone) === phone);
       const entry = {
         name: data.n, phone, device: data.d || 'inreach', gear: data.g || '',
+        inreachUser: normalizeInReachUser(data.iu),
         relayPhone: idx >= 0 ? (ride.roster[idx].relayPhone || '') : ''
       };
       if (idx >= 0) ride.roster[idx] = entry;
@@ -2311,14 +2389,19 @@
             if (r.n !== undefined) existing.name = r.n;
             if (r.d !== undefined) existing.device = r.d;
             if (r.g !== undefined) existing.gear = r.g;
+            if (r.iu !== undefined) existing.inreachUser = normalizeInReachUser(r.iu);
           } else {
-            ride.roster.push({ name: r.n || '', phone, device: r.d || 'inreach', gear: r.g || '', relayPhone: '' });
+            ride.roster.push({
+              name: r.n || '', phone, device: r.d || 'inreach', gear: r.g || '',
+              inreachUser: normalizeInReachUser(r.iu), relayPhone: ''
+            });
           }
         });
       }
       if (profile.name && profile.phone && !ride.roster.some(r => normalizePhone(r.phone) === normalizePhone(profile.phone))) {
         ride.roster.push({
-          name: profile.name, phone: profile.phone, device: profile.device, gear: profile.gear, relayPhone: ''
+          name: profile.name, phone: profile.phone, device: profile.device, gear: profile.gear,
+          inreachUser: profile.inreachUser || '', relayPhone: ''
         });
       }
     }
@@ -2353,7 +2436,7 @@
     const oldRoster = before?.roster || [];
     ride.roster.forEach((member, index) => {
       const old = oldRoster[index];
-      const fields = ['name', 'phone', 'device', 'gear'];
+      const fields = ['name', 'phone', 'device', 'gear', 'inreachUser'];
       if (!old) {
         lines.push(`Add rider: ${fields.map(field => `${field}=${JSON.stringify(member[field] || '')}`).join(', ')}`);
       } else {
