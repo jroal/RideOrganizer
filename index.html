@@ -2193,11 +2193,12 @@
 
   async function copyRideLink() {
     try {
-      const signed = await signedRidePayload();
+      const mode = currentQrMode === 'roster' ? 'roster' : 'ride';
+      const signed = await signedRidePayload(mode);
       const encoded = encodeShareUrlPayload(signed.code);
       const url = `${window.location.origin}${window.location.pathname}#ride=${encoded}`;
       await navigator.clipboard.writeText(url);
-      showToast('One-tap ride link copied!');
+      showToast(mode === 'roster' ? 'One-tap ride + roster link copied!' : 'One-tap ride link copied!');
     } catch (err) {
       console.error('Could not copy ride link:', err);
       showToast(err.message || 'Could not copy ride link');
