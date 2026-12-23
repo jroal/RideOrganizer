@@ -34,7 +34,8 @@ function app() {
     window: { addEventListener: (type, handler) => { handlers[type] = handler; }, location: {} },
     history: { replaceState() {} },
     navigator: {}, setTimeout: () => 1, clearTimeout() {}, console: { ...console, error() {} },
-    URL, TextDecoder, TextEncoder, atob, btoa, crypto: webcrypto, File
+    URL, TextDecoder, TextEncoder, atob, btoa, crypto: webcrypto, File,
+    Blob, Response, CompressionStream, DecompressionStream
   });
   vm.runInContext(script, context);
   vm.runInContext(`
@@ -74,6 +75,20 @@ test('profile configurations sync and share', async () => {
   assert.equal(a.run('rides[0].roster[0].gear'), 'Sena + GMRS/FRS');
   assert.equal(await a.run("processImportedPayload(buildSharePayload('ride'))"), true);
   assert.equal(a.run('rides[0].roster[0].gear'), 'Sena + GMRS/FRS');
+});
+
+test('large signed ride codes are compressed ASCII and still verify on import', async () => {
+  const organizer = app();
+  const rider = app();
+  await setSigner(organizer);
+  organizer.run(`rides[0].id = activeRideId = 'long'; rides[0].title = 'Long';
+    rides[0].notes = 'Stop at the fuel station 🏍. '.repeat(300)`);
+  const signed = await organizer.run('signedRidePayload()');
+  assert.match(signed.code, /^R3:/);
+  assert.match(signed.code, /^[\x20-\x7e]+$/);
+  assert.ok(signed.code.length < 3000, `code is ${signed.code.length} characters`);
+  assert.equal(await rider.run(`processImportedPayload(${JSON.stringify(signed.code)})`), true);
+  assert.equal(rider.run("rides.find(r => r.id === 'long').notes.length"), 'Stop at the fuel station 🏍. '.length * 300);
 });
 
 test('full ride codes merge both ways without losing local relay numbers', async () => {
@@ -361,7 +376,8 @@ test('signed rides require fingerprint trust and reject tampered, unsigned or di
   assert.equal(await rider.run(`processImportedPayload(${JSON.stringify(signed.code)})`), true);
   assert.equal(rider.run("rides.find(r => r.id === 'shared').organizerKey"), organizer.context.testKey.publicKey);
   const before = rider.localStorage.getItem('ride_org_v1_rides');
-  const altered = JSON.parse(signed.code.slice(3));
+  const plainCode = signed.code.startsWith('R3:') ? await organizer.run(`expandCode(${JSON.stringify(signed.code)})`) : signed.code;
+  const altered = JSON.parse(plainCode.slice(3));
   altered.p = altered.p.replace('Original', 'Counterfeit');
   assert.equal(await rider.run(`processImportedPayload(${JSON.stringify('R2:' + JSON.stringify(altered))})`), false);
   assert.equal(await rider.run(`processImportedPayload(${JSON.stringify(altered.p)})`), false);

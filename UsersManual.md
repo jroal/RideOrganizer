@@ -35,7 +35,7 @@ Open the RideOrganizer link (`https://jroal.github.io/RideOrganizer/`) while you
 
 ## Part 2: Loading a Ride Before You Head Out
 
-Your Ride Organizer will share the ride details before the trip using either a **One-Tap Ride Link** or a signed **Share Code** (`R2:...`).
+Your Ride Organizer will share the ride details before the trip using either a **One-Tap Ride Link** or a signed **Share Code** (`R2:...`, or a compressed `R3:...` code for larger rides).
 
 Ride links must use HTTPS and cannot contain embedded credentials. HTTPS does not guarantee a link is safe: check the destination displayed below each button and trust the organizer before opening a link or downloading a file. Links can redirect to other sites. Older rides with unsafe links must be edited before those links can be used.
 
