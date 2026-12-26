@@ -1,6 +1,6 @@
 # RideOrganizer User Manual
 
-**RideOrganizer** is a free, offline-ready web app designed for motorcycle and off-road group rides. It keeps your ride's route file, GMRS radio channel, helmet intercom settings, and group contact list in one place—even when you are miles away from cell service.
+**RideOrganizer** is a free, offline-ready web app designed for motorcycle and off-road group rides. It keeps your ride's route file, GMRS radio channel, helmet intercom settings, and group contact list in one place—even when you are miles away from cell service. It can be installed in your phone as a web app. The goal is to simply the communication setup for group rides.
 
 ---
 
